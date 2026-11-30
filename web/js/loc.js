@@ -1252,5 +1252,201 @@ window.RR_LOC = {
 "Si la tête touche le sol, la course est finie.",
 "Berührt der Kopf den Boden, ist die Fahrt vorbei.",
 "Se a cabeça bater no chão, a corrida acaba."
+],
+"w3_off": [
+"Web3 is not switched on for this server yet.",
+"Web3 aún no está activado en este servidor.",
+"Le Web3 n'est pas encore activé sur ce serveur.",
+"Web3 ist auf diesem Server noch nicht aktiviert.",
+"O Web3 ainda não está ativado neste servidor."
+],
+"w3_no_wallet": [
+"No crypto wallet found. Install MetaMask or Coinbase Wallet, or open this page inside your wallet app's browser.",
+"No hay cartera. Instala MetaMask o Coinbase Wallet, o abre esta página en el navegador de tu cartera.",
+"Aucun portefeuille trouvé. Installe MetaMask ou Coinbase Wallet, ou ouvre cette page dans leur navigateur.",
+"Keine Wallet gefunden. Installiere MetaMask oder Coinbase Wallet oder öffne die Seite im Wallet-Browser.",
+"Nenhuma carteira encontrada. Instale MetaMask ou Coinbase Wallet, ou abra esta página no navegador da carteira."
+],
+"w3_intro": [
+"Connect your wallet to claim your NLT Points as {0} tokens and buy items in the Creator Shop.",
+"Conecta tu cartera para reclamar tus NLT Points como tokens {0} y comprar en la tienda.",
+"Connecte ton portefeuille pour réclamer tes NLT Points en jetons {0} et acheter dans la boutique.",
+"Verbinde deine Wallet, um NLT Points als {0}-Token zu erhalten und im Shop zu kaufen.",
+"Conecte sua carteira para resgatar NLT Points como tokens {0} e comprar na loja."
+],
+"w3_connect": [
+"CONNECT WALLET",
+"CONECTAR CARTERA",
+"CONNECTER LE PORTEFEUILLE",
+"WALLET VERBINDEN",
+"CONECTAR CARTEIRA"
+],
+"w3_free_sign": [
+"You will sign a message to prove the wallet is yours. It is free and sends no transaction.",
+"Firmarás un mensaje para demostrar que la cartera es tuya. Es gratis.",
+"Tu signeras un message pour prouver que le portefeuille est à toi. C'est gratuit.",
+"Du signierst eine Nachricht als Nachweis. Kostenlos, keine Transaktion.",
+"Você assinará uma mensagem para provar que a carteira é sua. É grátis."
+],
+"w3_check_wallet": [
+"Check your wallet app…",
+"Revisa tu cartera…",
+"Regarde ton portefeuille…",
+"Schau in deine Wallet…",
+"Verifique sua carteira…"
+],
+"w3_connected": [
+"Wallet connected",
+"Cartera conectada",
+"Portefeuille connecté",
+"Wallet verbunden",
+"Carteira conectada"
+],
+"w3_cancelled": [
+"Cancelled in the wallet",
+"Cancelado en la cartera",
+"Annulé dans le portefeuille",
+"In der Wallet abgebrochen",
+"Cancelado na carteira"
+],
+"w3_failed": [
+"Something went wrong. Try again.",
+"Algo salió mal. Inténtalo de nuevo.",
+"Un problème est survenu. Réessaie.",
+"Etwas ist schiefgelaufen. Nochmal versuchen.",
+"Algo deu errado. Tente de novo."
+],
+"w3_wallet": [
+"Wallet",
+"Cartera",
+"Portefeuille",
+"Wallet",
+"Carteira"
+],
+"w3_onchain": [
+"{0} in wallet",
+"{0} en cartera",
+"{0} dans le portefeuille",
+"{0} in der Wallet",
+"{0} na carteira"
+],
+"w3_earned": [
+"NLT Points earned (signed in)",
+"NLT Points ganados",
+"NLT Points gagnés",
+"Verdiente NLT Points",
+"NLT Points ganhos"
+],
+"w3_claimable": [
+"Claimable {0} today",
+"{0} reclamables hoy",
+"{0} réclamables aujourd'hui",
+"Heute abholbar ({0})",
+"{0} resgatáveis hoje"
+],
+"w3_rules": [
+"1 NLT Point = {0} {3}. Up to {1} {3} per day, minimum {2} per claim.",
+"1 NLT Point = {0} {3}. Hasta {1} {3} al día, mínimo {2}.",
+"1 NLT Point = {0} {3}. Jusqu'à {1} {3} par jour, minimum {2}.",
+"1 NLT Point = {0} {3}. Bis {1} {3} pro Tag, mindestens {2}.",
+"1 NLT Point = {0} {3}. Até {1} {3} por dia, mínimo {2}."
+],
+"w3_claim": [
+"CLAIM AIRDROP",
+"RECLAMAR AIRDROP",
+"RÉCLAMER L'AIRDROP",
+"AIRDROP ABHOLEN",
+"RESGATAR AIRDROP"
+],
+"w3_claiming": [
+"Sending your tokens…",
+"Enviando tus tokens…",
+"Envoi de tes jetons…",
+"Token werden gesendet…",
+"Enviando seus tokens…"
+],
+"w3_claimed": [
+"{0} {1} sent to your wallet!",
+"¡{0} {1} enviados a tu cartera!",
+"{0} {1} envoyés !",
+"{0} {1} gesendet!",
+"{0} {1} enviados!"
+],
+"w3_claims_off": [
+"Claims open soon.",
+"Los reclamos abrirán pronto.",
+"Les réclamations ouvrent bientôt.",
+"Abholen bald möglich.",
+"Resgates em breve."
+],
+"w3_err_below_min": [
+"Not enough to claim yet. Keep playing!",
+"Aún no hay suficiente. ¡Sigue jugando!",
+"Pas encore assez. Continue à jouer !",
+"Noch nicht genug. Weiterspielen!",
+"Ainda não é suficiente. Continue jogando!"
+],
+"w3_err_payout_empty": [
+"The airdrop budget is empty right now. Try again later.",
+"El presupuesto del airdrop está vacío. Inténtalo luego.",
+"Le budget de l'airdrop est vide. Réessaie plus tard.",
+"Das Airdrop-Budget ist leer. Später erneut.",
+"O orçamento do airdrop acabou. Tente depois."
+],
+"w3_shop": [
+"CREATOR SHOP",
+"TIENDA DEL CREADOR",
+"BOUTIQUE DU CRÉATEUR",
+"CREATOR-SHOP",
+"LOJA DO CRIADOR"
+],
+"w3_shop_hint": [
+"Pay with ETH on {0}. Payments go straight to the creator; items unlock as soon as the payment is confirmed.",
+"Paga con ETH en {0}. El pago va directo al creador.",
+"Paie en ETH sur {0}. Le paiement va directement au créateur.",
+"Zahle mit ETH auf {0}. Die Zahlung geht direkt an den Ersteller.",
+"Pague com ETH na {0}. O pagamento vai direto ao criador."
+],
+"w3_confirm_pay": [
+"Confirm the {0} ETH payment in your wallet…",
+"Confirma el pago de {0} ETH en tu cartera…",
+"Confirme le paiement de {0} ETH…",
+"Bestätige die Zahlung von {0} ETH…",
+"Confirme o pagamento de {0} ETH…"
+],
+"w3_waiting_tx": [
+"Waiting for the blockchain to confirm…",
+"Esperando confirmación de la blockchain…",
+"En attente de confirmation…",
+"Warte auf Bestätigung…",
+"Aguardando confirmação…"
+],
+"w3_bought": [
+"{0} unlocked!",
+"¡{0} desbloqueado!",
+"{0} débloqué !",
+"{0} freigeschaltet!",
+"{0} desbloqueado!"
+],
+"w3_pay_failed": [
+"Payment not completed",
+"Pago no completado",
+"Paiement non effectué",
+"Zahlung nicht abgeschlossen",
+"Pagamento não concluído"
+],
+"w3_disconnect": [
+"Disconnect wallet",
+"Desconectar",
+"Déconnecter",
+"Trennen",
+"Desconectar"
+],
+"owned": [
+"Owned",
+"Tuyo",
+"Possédé",
+"Besitzt du",
+"Seu"
 ]
 };

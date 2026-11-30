@@ -105,7 +105,7 @@ RidgeRush/
 │  ├─ Prefabs/ Art/ Audio/   (see the READMEs inside: content is built in code; override slots exist)
 ├─ Tools/tuning_sim.py   Box2D tuning sandbox (outside Unity)
 ├─ web/                 HTML5 browser version (no build step): index.html + js/
-├─ server/              online race server (Node.js): lobbies, synced start, position relay, bots
+├─ server/              race + web3 server (Node.js): lobbies, voice signalling, bots, wallet sign-in, shop, claims
 ├─ deploy/              VPS installer + updater (Caddy / nginx / Apache)
 ├─ Packages/manifest.json
 └─ ProjectSettings/ProjectVersion.txt
@@ -166,6 +166,12 @@ What the web version adds:
   checkpoints, live positions and names above every car. Rewards are 300 / 200 / 120 / 80 NLT by rank.
   The race server lives in `server/` (Node.js + `ws`) and shares the track maths in `web/js/terrain.js`.
 
+- **Voice chat:** in online lobbies and races, players can switch their mic on or off and mute any other
+  player. Audio goes peer-to-peer (WebRTC); the race server only introduces the players.
+- **Day / Night / Auto:** night has a moon, stars and headlight beams. Auto follows the player's clock.
+- **How to play:** a short guide on the first run, plus a HELP button.
+- **Web3 (Ethereum / Base),** using your existing NLT token. See the section below.
+
 Try it locally, including online racing:
 
 ```bash
@@ -196,6 +202,37 @@ It asks for the domain and an email address, then builds the game and the online
 ```bash
 sudo bash /opt/globalnftlegend/deploy/update.sh
 ```
+
+### Web3: wallets, Creator Shop and NLT airdrop
+
+Web3 is off until you run this on the VPS:
+
+```bash
+sudo bash /opt/globalnftlegend/deploy/web3-setup.sh
+```
+
+The script asks for the chain (Base, Ethereum, or a free test network), your **existing NLT token
+contract** and your **creator wallet**. It checks the contract on-chain and creates a separate
+**payout wallet** on the server for airdrop claims. Send that wallet an NLT budget and a little ETH
+for gas; it can only pay out what you put in it. Your own wallets' keys are never needed.
+
+- **Sign in:** players connect MetaMask, Coinbase Wallet or any browser wallet and sign a free message.
+  On phones, open the game inside the wallet app's browser; the WEB3 screen has buttons for this.
+- **Creator Shop:** vehicles, characters, colour packs and stages can be bought with ETH. The payment
+  goes **straight to your creator wallet**. The server checks the transaction on-chain (right
+  recipient, right sender, enough ETH, success, used only once) before unlocking the item.
+  Set prices in `deploy/.env` with `SHOP_PRICES='{"veh:monster":"0.002","stage:moonbase":"off"}'`.
+- **Airdrop:** NLT Points earned while signed in can be claimed as real NLT tokens.
+  Online race rewards are credited by the server itself.
+  The defaults are `CLAIM_RATE=0.1` (10 points = 1 NLT), `CLAIM_DAILY_CAP=200` NLT per wallet per day,
+  `CLAIM_MIN=10`, and `EARN_DAILY_CAP=5000` points.
+  Single-player points are reported by the player's browser, so the daily caps are what limit
+  cheating. Keep them modest.
+- The ledger (sign-ins, points, purchases, claims) is stored in the `race_data` Docker volume.
+  Back it up like any other data.
+
+Tokens, airdrops and crypto sales can be regulated where you or your players live. Check the rules
+for your country before going live on mainnet. Testing first on Base Sepolia (free) is recommended.
 
 **Unity WebGL instead (optional).** Unity's **Ridge Rush ▸ Build WebGL for VPS** writes `WebBuild/`.
 Push it, then install with `SITE_DIR=WebBuild bash /opt/globalnftlegend/deploy/install.sh`.

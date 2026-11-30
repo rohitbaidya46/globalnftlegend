@@ -11,6 +11,9 @@ www.{$DOMAIN} {
 	handle /ws {
 		reverse_proxy race:8080
 	}
+	handle /api/* {
+		reverse_proxy race:8080
+	}
 	handle {
 		root * /srv
 		encode zstd gzip

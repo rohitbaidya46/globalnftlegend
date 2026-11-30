@@ -220,6 +220,11 @@ server {
         proxy_set_header Host \$host;
         proxy_read_timeout 3600s;
     }
+    location /api/ {
+        proxy_pass http://127.0.0.1:$RACE_PORT;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    }
     location / { try_files \$uri \$uri/ =404; add_header Cache-Control "no-cache"; }
 }
 EOF
@@ -238,6 +243,13 @@ $OUT"
     awk -v blk="$WSBLOCK" '!done && /location \/ \{/ { print blk; done = 1 } { print }' "$CONF.bak" > "$CONF"
     if nginx -t >/dev/null 2>&1; then systemctl reload nginx 2>/dev/null || nginx -s reload; ok "nginx: online racing (/ws) enabled"; rm -f "$CONF.bak"
     else mv "$CONF.bak" "$CONF"; warn "Could not add the /ws rule to nginx automatically (config restored)."; fi
+  fi
+  if ! grep -q 'location /api/' "$CONF"; then
+    cp "$CONF" "$CONF.bak"
+    APIBLOCK="    location /api/ {\n        proxy_pass http://127.0.0.1:$RACE_PORT;\n        proxy_set_header Host \$host;\n        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;\n    }"
+    awk -v blk="$APIBLOCK" '!done && /location \/ \{/ { print blk; done = 1 } { print }' "$CONF.bak" > "$CONF"
+    if nginx -t >/dev/null 2>&1; then systemctl reload nginx 2>/dev/null || nginx -s reload; ok "nginx: web3 API (/api/) enabled"; rm -f "$CONF.bak"
+    else mv "$CONF.bak" "$CONF"; warn "Could not add the /api/ rule to nginx automatically (config restored)."; fi
   fi
   get_cert nginx
 elif [ "$WEB_MODE" = apache ]; then
@@ -259,6 +271,8 @@ elif [ "$WEB_MODE" = apache ]; then
     AddType application/wasm .wasm
     ProxyPass /ws ws://127.0.0.1:$RACE_PORT/ws
     ProxyPassReverse /ws ws://127.0.0.1:$RACE_PORT/ws
+    ProxyPass /api/ http://127.0.0.1:$RACE_PORT/api/
+    ProxyPassReverse /api/ http://127.0.0.1:$RACE_PORT/api/
     <IfModule mod_deflate.c>
         AddOutputFilterByType DEFLATE text/html text/css application/javascript application/wasm application/octet-stream application/json
     </IfModule>
@@ -275,10 +289,11 @@ $OUT"
     ok "Apache now serves $DOMAIN"
   fi
   for f in /etc/apache2/sites-available/$SITE*.conf; do
-    [ -f "$f" ] && ! grep -q 'ProxyPass /ws' "$f" || continue
+    [ -f "$f" ] && ! grep -q 'ProxyPass /api/' "$f" || continue
     a2enmod proxy proxy_http proxy_wstunnel >/dev/null 2>&1 || true
     cp "$f" "$f.bak"
-    sed -i "s#</VirtualHost>#    ProxyPass /ws ws://127.0.0.1:$RACE_PORT/ws\n    ProxyPassReverse /ws ws://127.0.0.1:$RACE_PORT/ws\n</VirtualHost>#" "$f"
+    grep -q 'ProxyPass /ws' "$f" || sed -i "s#</VirtualHost>#    ProxyPass /ws ws://127.0.0.1:$RACE_PORT/ws\n    ProxyPassReverse /ws ws://127.0.0.1:$RACE_PORT/ws\n</VirtualHost>#" "$f"
+    sed -i "s#</VirtualHost>#    ProxyPass /api/ http://127.0.0.1:$RACE_PORT/api/\n    ProxyPassReverse /api/ http://127.0.0.1:$RACE_PORT/api/\n</VirtualHost>#" "$f"
     if apachectl configtest >/dev/null 2>&1; then rm -f "$f.bak"; else mv "$f.bak" "$f"; warn "Could not add the /ws rule to Apache automatically (config restored)."; fi
   done
   systemctl reload apache2 2>/dev/null || apachectl graceful 2>/dev/null || true
@@ -302,5 +317,6 @@ case "$WEB_MODE" in
     echo "  (If that server runs in Docker, use"
     echo "  http://host.docker.internal:$WEB_PORT with extra_hosts: host.docker.internal:host-gateway)." ;;
 esac
+grep -q '^NLT_ADDRESS=0x' "$ENV_FILE" || echo "  Web3 (wallets, Creator Shop, NLT airdrop) is off until you run:  sudo bash $INSTALL_DIR/deploy/web3-setup.sh"
 echo "  Online racing:  menu → RACE ONLINE  (server health: curl -s http://127.0.0.1:${RACE_PORT}/health on nginx/Apache setups)"
 echo "  Update after pushing changes to GitHub:  sudo bash $INSTALL_DIR/deploy/update.sh"

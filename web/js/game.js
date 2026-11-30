@@ -257,7 +257,7 @@
     var s = G.s;
     if (!s) return;
     var pending = s.coins + s.bonus - s.committed;
-    if (pending > 0) addCoins(pending);
+    if (pending > 0) { addCoins(pending); Web3.earn(pending); }
     s.committed = s.coins + s.bonus;
     if (s.mode === 'endless' && RR.Save.submit(s.stage.id, Math.floor(s.dist))) s.newBest = true;
     s.bestAfter = Math.max(s.best, s.dist);
@@ -295,7 +295,7 @@
     var s = G.s;
     if (!s || s.doubled) return;
     s.doubled = true; s.doubledAmount = s.coins + s.bonus;
-    addCoins(s.doubledAmount); save();
+    addCoins(s.doubledAmount); save(); Web3.earn(s.doubledAmount);
     RR.Audio.play('purchase');
     toast(T('doubled'), '#FFD23F');
     showOverlay('over');
@@ -370,7 +370,7 @@
     s.firstClear = s.level > lv;
     if (s.firstClear) D().levels[s.stage.id] = s.level;
     s.rewardGiven = s.firstClear ? s.reward : Math.round(s.reward / 4);
-    addCoins(s.rewardGiven);
+    addCoins(s.rewardGiven); Web3.earn(s.rewardGiven);
     finalize();
     RR.Audio.stopEngine();
     setTimeout(function () { if (G.s === s) showOverlay('levelDone'); }, 700);
@@ -674,6 +674,7 @@
         '<button class="btn blue" data-a="garage">🚙 ' + esc(T('choose_vehicle')) + '</button>' +
         '<button class="btn purple" data-a="driver">⭐ ' + esc(T('characters')) + '</button>' +
         '<button class="btn grey" data-a="settings">⚙ ' + esc(T('settings')) + '</button>' +
+        (Web3.cfg ? '<button class="btn orange" data-a="web3">🔗 WEB3</button>' : '') +
         '</div></div>';
     },
     stages: function () {
@@ -745,6 +746,46 @@
         '<div class="vname" style="color:var(--gold)">' + esc(charName(cur)) + '</div><div class="vdesc">' + esc(cur.character ? T('bio.' + cur.id) : T('driver_bio')) + '</div></div>' +
         '<div class="ogrid chars">' + cards + '</div></div></div>';
     },
+    web3: function () {
+      var c = Web3.cfg, m = Web3.me, body;
+      if (!c) body = '<div class="center"><p class="summary">' + esc(T('w3_off')) + '</p></div>';
+      else if (!Web3.provider()) {
+        var here = location.host + location.pathname;
+        body = '<div class="center"><div class="modal" style="max-width:70rem"><p class="summary">' + esc(T('w3_no_wallet')) + '</p>' +
+          '<div class="row"><a class="btn orange" href="https://metamask.app.link/dapp/' + esc(here) + '">🦊 MetaMask</a>' +
+          '<a class="btn blue" href="https://go.cb-w.com/dapp?cb_url=' + encodeURIComponent(location.href) + '">🔵 Coinbase Wallet</a></div></div></div>';
+      } else if (!m) {
+        body = '<div class="center"><div class="modal" style="max-width:66rem"><p class="summary">' + esc(T('w3_intro', c.nlt.symbol)) + '</p>' +
+          '<button class="btn green" style="font-size:2.8rem" data-a="w3connect"' + (Web3.busy ? ' disabled' : '') + '>🔗 ' + esc(T('w3_connect')) + '</button>' +
+          '<p class="credits">' + esc(Web3.busy || T('w3_free_sign')) + '</p></div></div>';
+      } else {
+        var cl = c.claim, canClaim = c.claims && m.claimableTokens >= cl.min && !Web3.busy;
+        var claims = (m.claims || []).slice().reverse().map(function (k) {
+          return '<div class="line"><span>' + new Date(k.at).toLocaleDateString() + ' · ' + k.tokens + ' ' + esc(c.nlt.symbol) + '</span><b>' +
+            (k.hash && c.explorer ? '<a href="' + esc(c.explorer + '/tx/' + k.hash) + '" target="_blank" rel="noopener">' + esc(k.status) + ' ↗</a>' : esc(k.status)) + '</b></div>';
+        }).join('');
+        var owned = m.purchases || [];
+        var shop = (c.shop || []).map(function (it) {
+          var has = owned.indexOf(it.id) >= 0;
+          return '<div class="shopit"><span>' + { vehicle: '🚙', character: '⭐', skins: '🎨', stage: '🗺️' }[it.kind] + ' ' + esc(shopName(it)) + '</span>' +
+            (has ? '<button class="btn grey mini" disabled>✔ ' + esc(T('owned')) + '</button>'
+                 : '<button class="btn orange mini" data-a="w3buy" data-id="' + esc(it.id) + '"' + (Web3.busy ? ' disabled' : '') + '>' + esc(it.priceEth) + ' ETH</button>') + '</div>';
+        }).join('');
+        body = '<div class="w3grid"><div class="panel">' +
+          '<div class="line"><span>' + esc(T('w3_wallet')) + '</span><b>' + esc(Web3.short(m.address)) + '</b></div>' +
+          '<div class="line"><span>' + esc(T('w3_onchain', c.nlt.symbol)) + '</span><b>' + (m.nltBalance === null || m.nltBalance === undefined ? '…' : esc(Number(m.nltBalance).toLocaleString())) + '</b></div>' +
+          '<div class="line"><span>' + esc(T('w3_earned')) + '</span><b>' + RR.fmt(m.earned) + '</b></div>' +
+          '<div class="line total"><span>' + esc(T('w3_claimable', c.nlt.symbol)) + '</span><b>' + m.claimableTokens + '</b></div>' +
+          '<p class="credits">' + esc(T('w3_rules', cl.rate, cl.dailyCap, cl.min, c.nlt.symbol)) + '</p>' +
+          (c.claims ? '<button class="btn green" style="font-size:2.4rem" data-a="w3claim"' + (canClaim ? '' : ' disabled') + '>🪂 ' + esc(T('w3_claim')) + '</button>' : '<p class="credits">' + esc(T('w3_claims_off')) + '</p>') +
+          (Web3.busy ? '<p class="summary">⏳ ' + esc(Web3.busy) + '</p>' : '') + claims +
+          '<div style="flex:1"></div><button class="btn grey mini" data-a="w3disconnect">' + esc(T('w3_disconnect')) + '</button></div>' +
+          '<div class="panel"><div class="uptitle">🛒 ' + esc(T('w3_shop')) + '</div><p class="credits">' + esc(T('w3_shop_hint', c.chainName)) + '</p><div class="shop">' + shop + '</div></div></div>';
+      }
+      return '<div class="screen dim">' +
+        '<div class="topbar"><button class="btn grey" data-a="back" data-to="menu">◀ ' + esc(T('back')) + '</button>' + coinBadge() + '</div>' +
+        '<h2 class="header outline">🔗 WEB3' + (c ? ' · ' + esc(c.chainName) : '') + '</h2>' + body + '</div>';
+    },
     levels: function () {
       var st = byId(STG, D().selectedStage); if (!stageUnlocked(st)) st = STG[0];
       var done = D().levels[st.id] || 0, tabs = '', grid = '';
@@ -810,6 +851,13 @@
     var h = 0; for (var i = 0; i < stage.id.length; i++) h = (h * 31 + stage.id.charCodeAt(i)) | 0;
     return { mode: 'level', stage: stage, level: n, seed: Math.abs(h) * 100 + n, finish: 400 + 150 * (n - 1),
              diffBoost: 0.12 * (n - 1), fuelMul: 1 + 0.06 * (n - 1), reward: 100 * n };
+  }
+  function shopName(it) {
+    if (it.kind === 'vehicle') return byId(VEH, it.ref).name;
+    if (it.kind === 'character') return charName(byId(OUT, it.ref));
+    if (it.kind === 'skins') return byId(VEH, it.ref).name + ' · ' + T('skins');
+    if (it.kind === 'stage') return stageName(byId(STG, it.ref));
+    return it.name;
   }
   function charName(o) { return o.character ? T('outfit.' + o.id) : 'Pip — ' + T('outfit.' + o.id); }
   function skinRow(v) {
@@ -1047,6 +1095,11 @@
       case 'raceagain': leaveRun(null); Net.request('quick', {}); break;
       case 'closeov': hideOverlay(); break;
       case 'mic': Voice.toggleMic(); break;
+      case 'web3': showScreen('web3'); if (Web3.token) Web3.refresh(); break;
+      case 'w3connect': Web3.connect(); break;
+      case 'w3disconnect': Web3.disconnect(); break;
+      case 'w3claim': Web3.claim(); break;
+      case 'w3buy': Web3.buy(id); break;
       case 'howto': settingsReturn = ov.dataset.name || null; showOverlay('howto'); break;
       case 'gotit':
         D().seenHelp = true; save();
@@ -1107,6 +1160,133 @@
     else RR.Audio.setSuspended(false);
   });
   window.addEventListener('blur', function () { input.gasKeys = input.brakeKeys = false; });
+
+  // ================================================================== web3 (wallet sign-in, creator shop, NLT claims)
+  var Web3 = {
+    cfg: null, me: null, busy: '', pending: 0, flushTimer: null,
+    get token() { return D().web3Token || null; },
+    provider: function () {
+      var e = window.ethereum;
+      if (e && e.providers && e.providers.length) e = e.providers.find(function (p) { return p.isMetaMask; }) || e.providers[0];
+      return e || null;
+    },
+    init: function () {
+      var self = this;
+      fetch('/api/config').then(function (r) { return r.json(); }).then(function (c) {
+        self.cfg = c && c.enabled ? c : null;
+        if (self.cfg && self.token) self.refresh();
+        if (current === 'menu') showScreen('menu');
+      }).catch(function () { self.cfg = null; });
+    },
+    api: function (path, body) {
+      return fetch(path, {
+        method: body ? 'POST' : 'GET',
+        headers: Object.assign({ 'content-type': 'application/json' }, this.token ? { authorization: 'Bearer ' + this.token } : {}),
+        body: body ? JSON.stringify(body) : undefined
+      }).then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); });
+    },
+    short: function (a) { return a ? a.slice(0, 6) + '…' + a.slice(-4) : ''; },
+    ensureChain: function () {
+      var eth = this.provider(), id = '0x' + this.cfg.chainId.toString(16), cfg = this.cfg;
+      return eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: id }] }).catch(function (e) {
+        if (e && (e.code === 4902 || (e.data && e.data.originalError && e.data.originalError.code === 4902))) {
+          return eth.request({ method: 'wallet_addEthereumChain', params: [{ chainId: id, chainName: cfg.chainName,
+            nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: [cfg.rpcUrl], blockExplorerUrls: cfg.explorer ? [cfg.explorer] : [] }] });
+        }
+        if (e && e.code === 4001) throw e;
+      });
+    },
+    connect: function () {
+      var self = this, eth = this.provider(), addr;
+      if (!eth) { toast(T('w3_no_wallet'), '#E5484D'); return; }
+      this.setBusy(T('w3_check_wallet'));
+      eth.request({ method: 'eth_requestAccounts' }).then(function (acc) {
+        addr = (acc[0] || '').toLowerCase();
+        return self.ensureChain();
+      }).then(function () { return self.api('/api/nonce?address=' + addr); })
+        .then(function (n) { return eth.request({ method: 'personal_sign', params: [n.message, addr] }); })
+        .then(function (sig) { return self.api('/api/login', { address: addr, signature: sig }); })
+        .then(function (r) {
+          if (!r.token) throw new Error(r.error || 'login');
+          D().web3Token = r.token; save();
+          self.me = r.me; self.applyPurchases();
+          self.setBusy(''); toast(T('w3_connected'), '#4CC264'); self.refresh();
+        }).catch(function (e) { self.setBusy(''); toast(e && e.code === 4001 ? T('w3_cancelled') : T('w3_failed'), '#E5484D'); });
+    },
+    disconnect: function () { D().web3Token = null; save(); this.me = null; showScreen('web3'); },
+    refresh: function () {
+      var self = this;
+      return this.api('/api/me').then(function (m) {
+        if (m._status === 401) { D().web3Token = null; save(); self.me = null; }
+        else { self.me = m; self.applyPurchases(); }
+        if (current === 'web3') showScreen('web3');
+      }).catch(function () { });
+    },
+    applyPurchases: function () {
+      if (!this.me) return;
+      var d = D(), changed = false;
+      var add = function (list, id) { if (list.indexOf(id) < 0) { list.push(id); changed = true; } };
+      (this.me.purchases || []).forEach(function (pid) {
+        var k = pid.split(':'), ref = k[1];
+        if (k[0] === 'veh') add(d.unlockedVehicles, ref);
+        else if (k[0] === 'char' || k[0] === 'outfit') add(d.unlockedOutfits, ref);
+        else if (k[0] === 'stage') add(d.unlockedStages, ref);
+        else if (k[0] === 'skins') { var sk = RR.Save.skin(ref); [1, 2, 3].forEach(function (i) { add(sk.owned, i); }); }
+      });
+      if (changed) save();
+    },
+    // NLT Points earned while signed in are reported in batches (the server caps them per day)
+    earn: function (points) {
+      if (!this.cfg || !this.token || !(points > 0)) return;
+      this.pending += points;
+      var self = this;
+      if (!this.flushTimer) this.flushTimer = setTimeout(function () { self.flushTimer = null; self.flush(); }, 1500);
+    },
+    flush: function () {
+      var self = this, pts = this.pending;
+      if (!pts) return;
+      this.pending = 0;
+      this.api('/api/earn', { points: pts, source: 'game' }).then(function (r) {
+        if (r._status === 429) { self.pending += pts; self.flushTimer = setTimeout(function () { self.flushTimer = null; self.flush(); }, 16000); }
+        else if (r.me) { self.me = Object.assign(self.me || {}, r.me); }
+      }).catch(function () { self.pending += pts; });
+    },
+    buy: function (itemId) {
+      var self = this, eth = this.provider(), item = (this.cfg.shop || []).find(function (i) { return i.id === itemId; });
+      if (!item || !this.me) return;
+      if (!eth) { toast(T('w3_no_wallet'), '#E5484D'); return; }
+      this.setBusy(T('w3_confirm_pay', item.priceEth));
+      this.ensureChain().then(function () {
+        return eth.request({ method: 'eth_sendTransaction', params: [{ from: self.me.address, to: self.cfg.creator, value: '0x' + BigInt(item.priceWei).toString(16) }] });
+      }).then(function (hash) {
+        self.setBusy(T('w3_waiting_tx'));
+        var tries = 0;
+        var poll = function () {
+          self.api('/api/purchase', { itemId: itemId, txHash: hash }).then(function (r) {
+            if (r.ok) { self.me = r.me; self.applyPurchases(); self.setBusy(''); RR.Audio.play('purchase'); toast(T('w3_bought', shopName(item)), '#FFD23F'); self.refresh(); }
+            else if (r.pending && tries++ < 60) setTimeout(poll, 4000);
+            else { self.setBusy(''); toast(T('w3_pay_failed') + (r.error ? ' (' + r.error + ')' : ''), '#E5484D'); }
+          }).catch(function () { if (tries++ < 60) setTimeout(poll, 4000); else self.setBusy(''); });
+        };
+        poll();
+      }).catch(function (e) { self.setBusy(''); toast(e && e.code === 4001 ? T('w3_cancelled') : T('w3_pay_failed'), '#E5484D'); });
+    },
+    claim: function () {
+      var self = this;
+      this.flush();
+      this.setBusy(T('w3_claiming'));
+      setTimeout(function () {
+        self.api('/api/claim', {}).then(function (r) {
+          self.setBusy('');
+          if (r.hash) { self.me = r.me; self.lastClaim = r; RR.Audio.play('purchase'); toast(T('w3_claimed', r.tokens, self.cfg.nlt.symbol), '#FFD23F'); self.refresh(); }
+          else toast(RR.Loc.or('w3_err_' + r.error, T('w3_failed')), '#E5484D');
+          showScreen('web3');
+        }).catch(function () { self.setBusy(''); toast(T('w3_failed'), '#E5484D'); });
+      }, 400);
+    },
+    setBusy: function (txt) { this.busy = txt; if (current === 'web3') showScreen('web3'); }
+  };
+  RR.Web3 = Web3;
 
   // ================================================================== voice chat (WebRTC, peer-to-peer between human racers)
   var Voice = {
@@ -1242,7 +1422,7 @@
     request: function (type, extra) {
       var v = byId(VEH, D().selectedVehicle); if (!vehUnlocked(v)) v = VEH[0];
       var st = byId(STG, D().selectedStage); if (!stageUnlocked(st)) st = STG[0];
-      var m = { t: type, name: D().playerName || 'Pip', vehicle: v.id, skin: RR.Save.skin(v.id).sel, outfit: D().selectedOutfit, stage: st.id };
+      var m = { t: type, name: D().playerName || 'Pip', vehicle: v.id, skin: RR.Save.skin(v.id).sel, outfit: D().selectedOutfit, stage: st.id, auth: Web3.token || undefined };
       for (var k in extra) m[k] = extra[k];
       this.send(m);
     },
@@ -1391,6 +1571,7 @@
   $('splash-sub').textContent = T('tagline');
   $('rotate-text').textContent = T('rotate');
   enterMenuWorld(G.stage);
+  Web3.init();
   requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); });
   setTimeout(function () {
     var sp = $('splash'); sp.style.opacity = '0';
@@ -1399,5 +1580,5 @@
   }, 1800);
 
   // test hook (used by automated checks; harmless in production)
-  window.RidgeRush = { G: G, input: input, startRun: startRun, action: action, endRun: endRun, Net: Net, Voice: Voice, levelOpts: levelOpts };
+  window.RidgeRush = { G: G, input: input, startRun: startRun, action: action, endRun: endRun, Net: Net, Voice: Voice, Web3: Web3, levelOpts: levelOpts };
 })();

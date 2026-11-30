@@ -137,6 +137,12 @@
     #micbtn { position: absolute; right: max(9rem, calc(env(safe-area-inset-right) + 7.4rem)); top: max(1.4rem, env(safe-area-inset-top)); width: 6rem; height: 6rem; border-radius: 1.4rem;
               background: rgba(0,0,0,.45); border: 0; color: #fff; font-size: 2.8rem; }
     #micbtn.on { background: rgba(76,194,100,.85); }
+    .w3grid { flex: 1; display: grid; grid-template-columns: 42% 1fr; gap: 1.2rem; min-height: 0; }
+    .w3grid .panel { overflow: auto; }
+    .w3grid a { color: var(--gold); }
+    .shop { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+    .shopit { background: var(--card); border-radius: 1rem; padding: .5rem .8rem; display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: 1.4rem; font-weight: 700; }
+    a.btn { text-decoration: none; }
     /* HUD */
     #hud .tl { position: absolute; left: max(1.6rem, env(safe-area-inset-left)); top: max(1.4rem, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: .8rem; pointer-events: none; }
     .fuel { background: rgba(0,0,0,.4); border-radius: 1.3rem; padding: .5rem 1rem .5rem .5rem; display: flex; align-items: center; gap: .8rem; width: 26rem; }

@@ -24,6 +24,8 @@ ctx.window = ctx; ctx.globalThis = ctx;
 vm.createContext(ctx);
 for (const f of ['core.js', 'data.js', 'terrain.js']) vm.runInContext(fs.readFileSync(path.join(WEB, 'js', f), 'utf8'), ctx, { filename: f });
 const RR = ctx.RR, STAGES = ctx.RR_STAGES, VEHICLES = ctx.RR_VEHICLES, OUTFITS = ctx.RR_OUTFITS;
+const web3 = require('./web3').create({ STAGES, VEHICLES, OUTFITS });
+const RANK_REWARD = [300, 200, 120, 80], DNF_REWARD = 40;
 const stageIds = STAGES.map(s => s.id), vehicleIds = VEHICLES.map(v => v.id), outfitIds = OUTFITS.map(o => o.id);
 
 const BOT_NAMES = ['Rusty Ravi', 'Turbo Tara', 'Pebble Pete', 'Zippy Zoe', 'Muddy Max', 'Comet Kai', 'Dusty Dee', 'Rocket Rin'];
@@ -165,6 +167,11 @@ function endRace(room) {
     return b.d - a.d;
   }).map(p => ({ id: p.id, name: p.name, bot: !!p.bot, dist: Math.floor(Math.min(p.d, RACE_DISTANCE)), time: p.time || 0, dnf: !p.finished }));
   broadcast(room, { t: 'results', list });
+  // signed-in players earn their race reward on the server (it decides the ranks, so it can't be faked)
+  if (web3.enabled) list.forEach((r, i) => {
+    const p = room.players.find(x => x.id === r.id);
+    if (p && !p.bot && p.auth) web3.raceReward(p.auth, r.dnf ? DNF_REWARD : (RANK_REWARD[i] || DNF_REWARD));
+  });
   closeRoom(room);
 }
 
@@ -205,6 +212,7 @@ function onMessage(p, m) {
       p.skin = Math.floor(num(m.skin, 0, 3));
       p.outfit = pick(m.outfit, outfitIds, 'classic');
       p.stage = pick(m.stage, stageIds, 'meadow');
+      p.auth = typeof m.auth === 'string' ? m.auth.slice(0, 64) : null;
       if (m.t === 'quick') join(findQuickRoom(p), p);
       else if (m.t === 'create') { leave(p); const r = createRoom(true, p); join(r, p); r.hostId = p.id; lobbyUpdate(r); ensureTimer(r); }
       else {
@@ -251,6 +259,11 @@ function onMessage(p, m) {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
 const server = http.createServer((req, res) => {
   if (req.url === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok ' + rooms.size); }
+  if (req.url.startsWith('/api/')) {
+    if (web3.enabled) return web3.handle(req, res, req.url);
+    res.writeHead(req.url === '/api/config' ? 200 : 404, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ enabled: false }));
+  }
   if (!process.env.STATIC) { res.writeHead(404); return res.end(); }
   const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html';
   const file = path.normalize(path.join(WEB, rel));

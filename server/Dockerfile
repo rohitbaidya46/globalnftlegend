@@ -3,7 +3,7 @@ FROM node:20-alpine
 WORKDIR /app
 COPY server/package.json server/package-lock.json ./server/
 RUN cd server && npm ci --omit=dev && npm cache clean --force
-COPY server/server.js ./server/
+COPY server/server.js server/web3.js ./server/
 COPY web/js/core.js web/js/data.js web/js/terrain.js ./web/js/
 USER node
 ENV PORT=8080

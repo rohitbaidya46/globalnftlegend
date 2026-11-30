@@ -20,9 +20,14 @@ services:
       dockerfile: server/Dockerfile
     image: globalnftlegend-race
     restart: unless-stopped
+    env_file: [.env]          # web3 settings (NLT_ADDRESS, CREATOR_WALLET, ...) live in deploy/.env
     environment:
       PORT: "8080"
+      DATA_DIR: /data
+    volumes:
+      - race_data:/data       # wallet sign-ins, NLT Points ledger, purchases, claims
 
 volumes:
   caddy_data:
   caddy_config:
+  race_data:

@@ -65,11 +65,18 @@ else
 fi
 
 # ── 2. Base packages ──
-step "Installing base packages"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq >/dev/null
-apt-get install -y -qq git curl ca-certificates iproute2 >/dev/null
-ok "git, curl ready"
+if command -v git >/dev/null && command -v curl >/dev/null && command -v ss >/dev/null; then
+  ok "Base packages already installed"
+else
+  step "Installing base packages"
+  if fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 || pgrep -x unattended-upgr >/dev/null 2>&1; then
+    warn "Ubuntu is installing its own updates in the background. Waiting for it to finish (can take a few minutes)…"
+  fi
+  apt-get -o DPkg::Lock::Timeout=600 update -qq >/dev/null
+  apt-get -o DPkg::Lock::Timeout=600 install -y -qq git curl ca-certificates iproute2 >/dev/null
+  ok "git, curl ready"
+fi
 
 # ── 3. Code ──
 step "Downloading the game"

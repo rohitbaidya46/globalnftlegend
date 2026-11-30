@@ -34,10 +34,13 @@ port_free() { ! ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$"; }
 get_env() { grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -1 | cut -d= -f2- || true; }
 if [ ! -f "$ENV_FILE" ]; then
   DOMAIN="${ATC_DOMAIN:-$(ask "Domain for the ATC game" "atc.globalnftlegend.net")}"
-  DOMAIN="$(echo "${DOMAIN#https://}" | tr 'A-Z' 'a-z' | tr -d '[:space:]/')"
-  [[ "$DOMAIN" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || die "'$DOMAIN' is not a domain name (example: atc.globalnftlegend.net)."
+  DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN%/}"
+  DOMAIN="$(echo "$DOMAIN" | tr 'A-Z' 'a-z')"
+  # only a plain domain is accepted (typing a command here by mistake must not become the "domain")
+  [[ "$DOMAIN" =~ ^([a-z0-9-]+\.)+[a-z]{2,}$ ]] && [[ "$DOMAIN" != *sudo* ]] && [[ "$DOMAIN" != *.sh ]] \
+    || die "'$DOMAIN' is not a domain name. Just press Enter to use atc.globalnftlegend.net. Nothing was changed; run the installer again."
   ADMIN="${ADMIN_USER:-$(ask "Your game username that should be ADMIN (you create it in the game later)" "admin")}"
-  [[ "$ADMIN" =~ ^[A-Za-z0-9_]{3,20}$ ]] || die "Admin username: 3-20 letters, numbers or _."
+  [[ "$ADMIN" =~ ^[A-Za-z0-9_]{3,20}$ ]] || die "Admin username: 3-20 letters, numbers or _ (no spaces). Nothing was changed; run the installer again."
   PORT=8503; while ! port_free "$PORT"; do PORT=$((PORT + 1)); [ "$PORT" -gt 8599 ] && die "No free port 8503-8599."; done
   cat > "$ENV_FILE" <<EOF
 # SkyControl Academy settings (created $(date -u +%Y-%m-%d)). Edit, then run install.sh again.

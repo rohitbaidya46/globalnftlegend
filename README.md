@@ -1,0 +1,243 @@
+# Ridge Rush
+
+An original 2D physics hill-driving game for Android (iOS later), built with Unity 2D.
+Drive Pip Pebbleton (a goggle-wearing tinkerer) over endless procedural hills, juggling fuel,
+grip and gravity, and spend your coins on vehicles, upgrades and outfits.
+
+Everything in the game is original. The characters, vehicles, level names, art and audio are all
+generated in code, and no third-party assets are used.
+
+---
+
+## Quick start
+
+1. Install **Unity 2022.3 LTS** with **Android Build Support** (Unity 6 also works, see notes).
+2. In Unity Hub choose **Add → Add project from disk** and pick this `RidgeRush/` folder.
+3. On first import, **Ridge Rush ▸ Setup Project** runs automatically. It:
+   - writes the tuning ScriptableObjects to `Assets/Resources/Vehicles` and `Assets/Resources/Stages`,
+   - creates `Assets/Scenes/Main.unity` (camera + `GameManager`) and adds it to Build Settings,
+   - sets landscape orientation, IL2CPP, ARM64/ARMv7, min SDK 24 and the bundle id `com.yourstudio.ridgerush`.
+4. Open `Scenes/Main` and press **Play**.
+   - Editor controls: **→ / D / ↑** = gas, **← / A / ↓** = brake/reverse, **Esc** = back/pause.
+   - On device: the two big on-screen pedals (multi-touch).
+   - Testing helper: **Ridge Rush ▸ Save Data ▸ Give 100,000 Coins** (in Play mode).
+
+> The game also boots from an empty scene: `GameBootstrap` creates the `GameManager` if a scene has none.
+
+### Build for Android
+**File ▸ Build Settings ▸ Android ▸ Switch Platform**, set your company name, bundle id and keystore in
+**Player Settings**, then **Build** (APK) or enable **Build App Bundle** for Google Play (AAB).
+
+---
+
+## Game overview
+
+| | |
+|---|---|
+| **Controls** | Right pedal = gas, left pedal = brake, then reverse once stopped. In the air, gas tilts back and brake tilts forward. |
+| **Physics** | Chassis `Rigidbody2D` with a polygon collider and a custom centre of mass; each wheel is its own rigidbody on a `WheelJoint2D` (spring suspension + motor). Motor torque drives the wheels, and its reaction torque tilts the chassis, so wheelies and flips happen naturally. |
+| **Run ends** | Out of fuel (stopped, or 8 s after the tank is empty), Pip's head touches the ground, or the vehicle lies on its roof for 2.5 s. |
+| **Fuel** | Burns slowly at idle and faster on the throttle. Fuel cans refill the tank, and they get further apart the further you drive. |
+| **Coins** | Clusters along the track (gold 5, jade 25, ruby 100; richer the further you go). They're banked when the run ends. |
+| **Bonuses** | Air time (≥1 s, 10 coins/s), back/front flips (50 × flips²), close call (tilt past 105° and recover, 25). |
+| **Markers** | A signpost every 100 m, plus a gold flag at your best distance for the stage. |
+
+### Stages (`Assets/Resources/Stages`)
+| Stage | Profile | Grip | Gravity | Unlock |
+|---|---|---|---|---|
+| Clover Meadow | gentle rolling hills | 1.0 | 1.0 | free |
+| Amber Dunes | long dunes, loose sand | 0.55 | 1.0 | 1,500 |
+| Frostcap Peak | icy, steadily climbing | 0.30 | 1.0 | 5,000 |
+| Redrock Canyon | mesas with sudden cliff drops | 0.95 | 1.0 | 12,000 |
+| Moon Base Selene | craters with rims, starry sky | 0.80 | 0.30 | 25,000 |
+
+### Vehicles (`Assets/Resources/Vehicles`)
+| Vehicle | Character | Unlock |
+|---|---|---|
+| Starter Jeep | balanced, forgiving | free |
+| Dirt Bike | light, flips easily, rear-wheel drive | 2,500 |
+| Tractor | huge torque, slow, frugal; big rear wheel | 6,000 |
+| Race Kart | low, stiff, fastest, thirsty | 15,000 |
+| Monster Truck | giant soft wheels, heavy on fuel | 30,000 |
+| Moon Rover | 3 axles, all-wheel drive, cloud-soft suspension | 60,000 |
+
+Each vehicle has four upgrade tracks (**Engine, Suspension, Tires, Fuel Tank**), 10 levels each.
+Cost = `upgradeBaseCost × typeMultiplier × upgradeCostGrowth^level`, rounded to tidy numbers.
+
+### Driver
+**Pip** has six cosmetic outfits: Classic, Explorer, Frost Beanie, Racer Stripes, Astro Bubble and
+Golden Pip. Pip's head gets dizzy "X" eyes when you crash.
+
+### Screens
+Splash → Main Menu → Stage Select → Garage (vehicle select + upgrades) → Gameplay HUD
+(fuel bar, coins, distance/best, pause, pedals) → Run Over (distance, record, coin breakdown,
+Continue / ×2 Coins / Retry / Upgrade / Menu) · Settings (sound, music, vibration, language, Remove Ads,
+restore purchases, reset progress) · Driver wardrobe. The menus show the selected stage scrolling
+behind them. The Android back button works everywhere.
+
+---
+
+## Project layout
+
+```
+RidgeRush/
+├─ Assets/
+│  ├─ Scripts/
+│  │  ├─ Core/          GameManager (flow), GameBootstrap, RunSession, Compat (Unity 2022/6 shims)
+│  │  ├─ Data/          VehicleStats, StageDefinition (ScriptableObjects), OutfitDefinition,
+│  │  │                 DefaultContent (shipped tuning), GameDatabase (loads from Resources)
+│  │  ├─ Vehicle/       VehicleController, VehicleBuilder, FuelSystem, DriverHead,
+│  │  │                 AirTrickTracker, DriveInput, VehiclePart
+│  │  ├─ Terrain/       TerrainGenerator (height function + chunk streaming), TerrainChunk
+│  │  ├─ Gameplay/      CoinManager, UpgradeManager, PickupSpawner, Pickup, TrackMarkers, ObjectPool
+│  │  ├─ Camera/        CameraFollow (look-ahead + speed zoom), BackgroundRenderer (sky + parallax)
+│  │  ├─ Save/          SaveSystem (JSON + PlayerPrefs, backup slot, cloud hook), SaveData
+│  │  ├─ UI/            UIManager, UIFactory, UIScreen, PedalButton, ButtonFX, VehiclePreview
+│  │  │  └─ Screens/    Splash, MainMenu, StageSelect, VehicleSelect, Driver, Hud, Pause, RunOver, Settings
+│  │  ├─ Audio/         AudioManager, ProceduralAudio (SFX + engine loop), MusicSynth (per-stage music)
+│  │  ├─ FX/            Effects (dust/snow/sand, sparks, crash, sparkle), Haptics
+│  │  ├─ Art/           TextureCanvas (AA vector rasteriser), VehicleArt, SpriteFactory
+│  │  ├─ Monetization/  AdsManager (+ AdMobAdsProvider), IAPManager (+ UnityIapProvider)
+│  │  └─ Localization/  Loc (EN, ES, FR, DE, PT)
+│  ├─ Editor/           RidgeRushSetup (auto setup, menu tools, scripting-define toggles)
+│  ├─ Resources/        Vehicles/*.asset, Stages/*.asset (generated on first open)
+│  ├─ Scenes/           Main.unity (generated on first open)
+│  ├─ Prefabs/ Art/ Audio/   (see the READMEs inside: content is built in code; override slots exist)
+├─ Tools/tuning_sim.py   Box2D tuning sandbox (outside Unity)
+├─ Packages/manifest.json
+└─ ProjectSettings/ProjectVersion.txt
+```
+
+The scripts you asked for, by name: `VehicleController`, `TerrainGenerator`, `CameraFollow`, `FuelSystem`,
+`CoinManager`, `UpgradeManager`, `SaveSystem`, `UIManager`, `AdsManager`.
+
+---
+
+## Tuning guide
+
+Select any asset in `Assets/Resources/Vehicles` or `Assets/Resources/Stages` and edit it in the
+Inspector. Changes apply on the next run, with no code changes needed.
+
+**VehicleStats** (main fields)
+- `bodyOutline`: the chassis collider polygon in metres. The body art is drawn from it too.
+- `chassisMass`, `centerOfMass`: lower and further forward = harder to flip.
+- `wheels[]`: `anchor` (rest position), `radius`, `mass`, `driven`, `torqueShare`.
+- `suspensionFrequency` (Hz, stiffness) and `suspensionDamping` (0–1).
+- `motorTorque` (per driven wheel), `maxWheelSpeed` (deg/s), `brakeTorque`, `reverseSpeedFactor`.
+- `airControlTorque` / `groundTiltTorque`: how strongly the pedals rotate the chassis.
+- `tireGrip`: combined with the stage's `groundFriction` as √(grip × ground).
+- `fuelCapacity`, `fuelBurnIdle`, `fuelBurnThrottle` (litres, litres/s).
+- `headPosition` / `headRadius`: Pip's head collider (touching the ground ends the run).
+- Upgrade bonuses per level and `upgradeBaseCost` / `upgradeCostGrowth`.
+- Optional overrides: `bodySpriteOverride`, `wheelSpriteOverride`, `engineLoopOverride`.
+
+**StageDefinition**
+- `octaves[]`: wavelength, amplitude and kind (Smooth/Ridged/Billowed) of each noise layer.
+- `difficultyPerKm`, `maxDifficulty`: hills grow taller with distance. `uphillBias` makes a stage climb.
+- `feature`: `Cliffs` (ramp up, sudden drop) or `Craters` (bowl with rim), plus spacing, chance, depth and width.
+- `groundFriction`, `gravityScale`.
+- Colours, particle style, decorations, sky body and stars.
+- Fuel can spacing (`fuelSpacingStart`, `fuelSpacingPerKm`, `fuelSpacingMax`), coin spacing and value.
+- Music: root note, scale, tempo, timbre, or `musicOverride` for a recorded track.
+
+To start over, **Ridge Rush ▸ Regenerate Content Assets** rewrites every asset with the defaults
+from `DefaultContent.cs`.
+
+---
+
+## Tech notes
+
+- **Terrain.** `TerrainGenerator.HeightAt(x)` is a deterministic function: layered Perlin noise × a
+  difficulty ramp, plus stage features, blended flat at the start. A steep slope behind the start line
+  acts as a wall. The ground is built in 40 m chunks (0.5 m samples), each a vertex-coloured mesh
+  (surface band, edge band and depth gradient) plus an `EdgeCollider2D` with adjacent ("ghost")
+  vertices so wheels don't snag on the seams. Chunks are built 2 ahead of the car and recycled 1
+  behind it. They're pooled rather than destroyed, which avoids garbage.
+- **Pooling.** Coins, fuel cans and signposts come from `ObjectPool<T>`, and particles are emitted from
+  four shared systems.
+- **Camera.** SmoothDamp follow with velocity look-ahead. The orthographic size goes from 6.5 to 10.5
+  with speed, and the camera shakes on landings and crashes.
+- **Performance.** Targets 60 fps (`targetFrameRate = 60`, fixed step 1/60). The rigidbodies are
+  interpolated, and all sprites are generated once at startup and cached. The HUD only rewrites text
+  when a value changes. Only a few dozen colliders are active at any time.
+- **Save.** `SaveData` is plain `[Serializable]` data (JsonUtility) stored in PlayerPrefs, with a
+  backup slot that's used automatically if the primary copy is corrupt. For cloud save, implement
+  `ICloudSaveProvider` (for example Google Play Games Saved Games) and call
+  `SaveSystem.SetCloudProvider(...)`. `SaveData.Merge` resolves conflicts: unlocks are unioned,
+  upgrades and records are maxed, and the wallet comes from the newer copy.
+- **Haptics.** On Android, the native Vibrator is called with amplitude (API 26+): light for UI and
+  landings, strong for crashes. iOS falls back to `Handheld.Vibrate`. It respects the setting.
+- **Audio.** The engine loop's pitch and volume follow RPM and throttle. `MusicSynth` generates a calm,
+  endless track per stage (pad, arpeggio, bass, sparse melody) in `OnAudioFilterRead`.
+- **Unity 6.** `Compat.cs` switches to `linearVelocity` / `linearDamping` / `FindFirstObjectByType`
+  automatically. If the project is set to *Input System (New)* only, the UI uses
+  `InputSystemUIInputModule` (install `com.unity.inputsystem`). Keyboard controls need
+  **Active Input Handling = Both**.
+
+---
+
+## Monetization (optional, fair by design)
+
+- **There are no forced ads.** There are no interstitials and no banners. Only two optional rewarded videos, both on the Run Over screen:
+  - **×2 Coins**: doubles the run's coins (once per run).
+  - **Continue**: a full tank, and the vehicle is put back upright if it crashed (once per run).
+- **Remove Ads** (one-time, non-consumable): grants both rewards instantly without watching anything.
+
+Out of the box, a **simulated** ad and store are used, so the full flow works in the editor. To go live:
+
+**AdMob**
+1. Import the Google Mobile Ads Unity plugin (v9+) and set your AdMob App IDs under *Assets ▸ Google Mobile Ads ▸ Settings*.
+2. Run **Ridge Rush ▸ Monetization ▸ Enable AdMob** (adds the `RIDGE_ADMOB` define).
+3. Replace the test rewarded unit ids on the `AdsManager` component (`androidRewardedId`, `iosRewardedId`).
+4. Add a consent flow (Google UMP) before showing ads in the EEA/UK.
+
+**Google Play Billing (via Unity IAP 4.x)**
+1. Install *In-App Purchasing* (`com.unity.purchasing` 4.8+), and enable it in *Services*.
+2. Run **Ridge Rush ▸ Monetization ▸ Enable Unity IAP** (adds `RIDGE_IAP`).
+3. Create the non-consumable product **`ridgerush.remove_ads`** in Play Console (and later App Store Connect).
+4. Restore works automatically on Android. There's a *Restore Purchases* button in Settings for iOS.
+
+---
+
+## Art & audio
+
+- The art is drawn at startup by `TextureCanvas`, a small anti-aliased signed-distance rasteriser.
+  The style is flat cartoon colours with dark outlines: vehicles, wheels with treads and spokes, Pip
+  and the outfits, coins, fuel cans, signposts, trees, cacti, pines, rocks, antennas and domes, sky
+  gradients, a sun or planet, tiling parallax hills, and UI icons.
+- The audio is synthesised in `ProceduralAudio`: engine, coin, fuel, crash, landing, click, bonus,
+  purchase and low-fuel beep. The music comes from `MusicSynth`.
+- Want hand-made or CC0 assets (for example kenney.nl)? Use the override fields. See `Assets/Art/README.md`
+  and `Assets/Audio/README.md`.
+
+---
+
+## Localization
+
+`Loc.cs` holds every UI string in English, Spanish, French, German and Portuguese. It picks up the
+device language and can be changed in Settings. To add a language, add a column to each row and an
+entry to `Language` and `LanguageNames`. For non-Latin scripts, also assign a font that covers them in
+`Compat.DefaultFont`.
+
+---
+
+## How this was verified
+
+- All runtime scripts compile with zero errors and zero warnings against the official UnityEngine
+  module reference assemblies (2021.3 API surface, a subset of 2022.3 and 6). The checked define sets
+  were default, `UNITY_ANDROID`, the Input System path and `UNITY_2023_1_OR_NEWER`. The UGUI API was
+  checked against a stub of its public surface.
+- The vehicle and terrain tuning was checked in a Box2D simulation (the engine behind Unity's 2D
+  physics) that mirrors `DefaultContent`, `VehicleController` and `TerrainGenerator`, driven by a
+  simple bot. Every vehicle drives, climbs and stays upright on every stage. Canyon cliffs and icy or
+  low-gravity stages produce crashes, and fuel spacing ends runs on the gentle stages.
+  The sim is included as `Tools/tuning_sim.py` (`pip install box2d`), so you can re-check after retuning.
+- **Not yet done:** a run inside the Unity editor or on a device. Please press Play and give feedback.
+  Feel (torque, grip, air control) is best fine-tuned by hand in the ScriptableObjects. The AdMob and
+  Unity IAP providers compile only with their SDKs installed, so they were reviewed but not compiled.
+
+## Roadmap ideas
+- Ragdoll driver on crash, fuel gauge needle and speedometer
+- Daily challenges with fixed seeds, achievements and leaderboards (Play Games)
+- Cloud save provider implementation
+- More stages and vehicles (it's just new ScriptableObjects plus a `VehicleShape` art case)

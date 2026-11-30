@@ -103,8 +103,14 @@ namespace RidgeRush
 
         public void ShowRewarded(Action<bool> onComplete)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // Web build: there are no video ads, so the reward is simply granted.
+            onComplete(true);
+            return;
+#else
             if (UIManager.Instance != null) UIManager.Instance.ShowSimulatedAd(2.5f, onComplete);
             else onComplete(true);
+#endif
         }
     }
 }

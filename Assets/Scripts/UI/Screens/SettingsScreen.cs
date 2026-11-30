@@ -27,7 +27,11 @@ namespace RidgeRush
 
             // store
             float storeY = -560f;
-            if (SaveSystem.Data.adsRemoved)
+            if (!IAPManager.StoreAvailable)
+            {
+                // browser build: no store, nothing to sell
+            }
+            else if (SaveSystem.Data.adsRemoved)
             {
                 var t = UIFactory.Text(panel.transform, Loc.T("ads_removed"), 40, UIFactory.Gold);
                 t.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, storeY), new Vector2(1000f, 90f), new Vector2(0.5f, 1f));
@@ -40,8 +44,11 @@ namespace RidgeRush
                 var d = UIFactory.Text(panel.transform, Loc.T("remove_ads_desc"), 26, new Color(1, 1, 1, 0.7f), TextAnchor.MiddleLeft, FontStyle.Normal);
                 d.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(250f, storeY), new Vector2(480f, 100f), new Vector2(0.5f, 1f));
             }
-            var restore = UIFactory.Button(panel.transform, Loc.T("restore"), UIFactory.Grey, Restore, 32);
-            restore.GetComponent<RectTransform>().Place(new Vector2(0.5f, 1f), new Vector2(-250f, storeY - 120f), new Vector2(480f, 84f), new Vector2(0.5f, 1f));
+            if (IAPManager.StoreAvailable)
+            {
+                var restore = UIFactory.Button(panel.transform, Loc.T("restore"), UIFactory.Grey, Restore, 32);
+                restore.GetComponent<RectTransform>().Place(new Vector2(0.5f, 1f), new Vector2(-250f, storeY - 120f), new Vector2(480f, 84f), new Vector2(0.5f, 1f));
+            }
             var reset = UIFactory.Button(panel.transform, Loc.T("reset_progress"), UIFactory.Red, ResetProgress, 32);
             reset.GetComponent<RectTransform>().Place(new Vector2(0.5f, 1f), new Vector2(250f, storeY - 120f), new Vector2(480f, 84f), new Vector2(0.5f, 1f));
 

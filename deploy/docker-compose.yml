@@ -1,0 +1,18 @@
+# Static web server for the Ridge Rush WebGL build. Used by install.sh / update.sh
+# (run from this folder; deploy/.env selects public or private mode via COMPOSE_FILE).
+name: globalnftlegend
+services:
+  web:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ../WebBuild:/srv:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

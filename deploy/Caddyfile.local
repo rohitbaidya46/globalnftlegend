@@ -1,0 +1,19 @@
+# Private mode: plain HTTP on a local port, for when another web server owns ports 80/443
+# and reverse-proxies to this one.
+:80 {
+	root * /srv
+	encode {
+		zstd
+		gzip
+		match {
+			header Content-Type text/*
+			header Content-Type application/javascript*
+			header Content-Type application/wasm*
+			header Content-Type application/octet-stream*
+			header Content-Type application/json*
+		}
+	}
+	header /Build/* Cache-Control "public, max-age=3600"
+	header /index.html Cache-Control "no-cache"
+	file_server
+}

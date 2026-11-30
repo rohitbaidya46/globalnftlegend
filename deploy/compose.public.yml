@@ -1,0 +1,9 @@
+# Dedicated server: this Caddy owns ports 80/443 and gets HTTPS certificates itself.
+services:
+  web:
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro

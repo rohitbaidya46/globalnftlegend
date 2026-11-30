@@ -55,7 +55,7 @@ namespace RidgeRush
 
             // rewarded offers
             var ads = AdsManager.Instance;
-            bool adFree = ads != null && ads.AdsRemoved;
+            bool adFree = !IAPManager.StoreAvailable || (ads != null && ads.AdsRemoved);
             Sprite videoIcon = adFree ? SpriteFactory.Icon("star") : SpriteFactory.Icon("video");
             bool canContinue = !s.Continued && s.EndReason != EndReason.Quit;
             bool canDouble = !s.Doubled && s.TotalCoins > 0;

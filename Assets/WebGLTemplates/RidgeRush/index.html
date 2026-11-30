@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1E2A38">
+  <meta name="description" content="Ridge Rush: an original physics hill-driving game. Climb, flip, refuel, repeat.">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #1E2A38; overflow: hidden; overscroll-behavior: none; }
+    #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+               background: #1E2A38; color: #FFD23F; font: 800 clamp(32px, 7vw, 72px) system-ui, -apple-system, Segoe UI, sans-serif; letter-spacing: 2px; }
+    #loading small { color: #fff; opacity: .75; font-size: clamp(14px, 2.4vw, 20px); font-weight: 500; letter-spacing: 0; margin-top: 8px; }
+    #bar { width: min(70vw, 480px); height: 14px; margin-top: 28px; background: rgba(255,255,255,.15); border-radius: 7px; overflow: hidden; }
+    #fill { height: 100%; width: 0; background: #FFD23F; transition: width .2s; }
+    #rotate { display: none; position: fixed; inset: 0; z-index: 10; align-items: center; justify-content: center; text-align: center;
+              background: #1E2A38; color: #fff; font: 600 22px system-ui, sans-serif; padding: 24px; }
+    @media (orientation: portrait) and (max-width: 900px) { #rotate { display: flex; } }
+  </style>
+</head>
+<body>
+  <canvas id="game" tabindex="-1"></canvas>
+  <div id="loading">RIDGE RUSH<small>Climb. Flip. Refuel. Repeat.</small><div id="bar"><div id="fill"></div></div></div>
+  <div id="rotate">Turn your phone sideways to play 🔄</div>
+  <script>
+    var buildUrl = "Build";
+    var config = {
+      dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+      frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_THREADS
+      workerUrl: buildUrl + "/{{{ WORKER_FILENAME }}}",
+#endif
+#if USE_WASM
+      codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#endif
+#if MEMORY_FILENAME
+      memoryUrl: buildUrl + "/{{{ MEMORY_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+      symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+#endif
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+      productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+      productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+    };
+    // Phones: render at a lower pixel ratio to keep 60 fps.
+    if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+
+    var canvas = document.getElementById("game");
+    var fill = document.getElementById("fill");
+    var script = document.createElement("script");
+    script.src = buildUrl + "/{{{ LOADER_FILENAME }}}";
+    script.onload = function () {
+      createUnityInstance(canvas, config, function (p) { fill.style.width = (100 * p) + "%"; })
+        .then(function () { document.getElementById("loading").remove(); canvas.focus(); })
+        .catch(function (e) { document.querySelector("#loading small").textContent = "Could not start the game: " + e; });
+    };
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>

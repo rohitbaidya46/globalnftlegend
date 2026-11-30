@@ -1,0 +1,7 @@
+# Shared server: plain HTTP on 127.0.0.1 only; the existing web server proxies to it.
+services:
+  web:
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8090}:80"
+    volumes:
+      - ./Caddyfile.local:/etc/caddy/Caddyfile:ro

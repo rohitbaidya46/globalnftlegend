@@ -23,3 +23,6 @@
 *.keystore
 sysinfo.txt
 crashlytics-build.properties
+
+# VPS deploy settings (created on the server)
+deploy/.env

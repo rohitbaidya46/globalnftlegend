@@ -23,6 +23,19 @@ namespace RidgeRush
         public const string RemoveAdsId = "ridgerush.remove_ads";
 
         public event Action OnAdsRemoved;
+
+        /// <summary>False in the browser (WebGL): there is no app store, so purchase buttons are hidden.</summary>
+        public static bool StoreAvailable
+        {
+            get
+            {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                return false;
+#else
+                return true;
+#endif
+            }
+        }
         IIapProvider _provider;
 
         void Awake()

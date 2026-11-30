@@ -38,8 +38,12 @@ namespace RidgeRush
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Application.targetFrameRate = -1; // the browser paces frames
+#else
             Application.targetFrameRate = 60;
             QualitySettings.vSyncCount = 0;
+#endif
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Screen.autorotateToPortrait = false;
             Screen.autorotateToPortraitUpsideDown = false;

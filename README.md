@@ -104,6 +104,7 @@ RidgeRush/
 │  ├─ Scenes/           Main.unity (generated on first open)
 │  ├─ Prefabs/ Art/ Audio/   (see the READMEs inside: content is built in code; override slots exist)
 ├─ Tools/tuning_sim.py   Box2D tuning sandbox (outside Unity)
+├─ deploy/              VPS installer + updater for the WebGL build (Caddy / nginx / Apache)
 ├─ Packages/manifest.json
 └─ ProjectSettings/ProjectVersion.txt
 ```
@@ -142,6 +143,43 @@ Inspector. Changes apply on the next run, with no code changes needed.
 
 To start over, **Ridge Rush ▸ Regenerate Content Assets** rewrites every asset with the defaults
 from `DefaultContent.cs`.
+
+---
+
+## Play in the browser: deploy to your VPS
+
+The game also builds for **WebGL** and can be served from your own server at a domain such as `play.example.com`.
+On the web there are no video ads or store: the Continue and x2 Coins rewards are simply free, and
+Remove Ads is hidden. Saves stay in the player's browser.
+
+**1. Build (on your PC, in Unity).** Install the **WebGL Build Support** module in Unity Hub, then click
+**Ridge Rush ▸ Build WebGL for VPS**. It creates the `WebBuild/` folder with a full-screen,
+mobile-friendly page.
+
+**2. Push the build to GitHub.** Commit the `WebBuild/` folder and push it (GitHub Desktop works fine).
+
+**3. DNS.** At your domain registrar, create an **A record** for the game's domain pointing to the VPS IP.
+
+**4. Install on the VPS** (Ubuntu 22.04/24.04 or Debian 12), logged in as root. Replace `YOUR_TOKEN`
+with a read-only GitHub token for this repository (GitHub → Settings → Developer settings →
+Fine-grained tokens → *Only select repositories: globalnftlegend*, *Contents: Read-only*):
+
+```bash
+git clone https://YOUR_TOKEN@github.com/rohitbaidya46/globalnftlegend.git /opt/globalnftlegend && bash /opt/globalnftlegend/deploy/install.sh
+```
+
+It asks for the domain and an email address, then:
+- **Ports 80/443 free:** installs Caddy (Docker) with automatic HTTPS, plus a firewall (SSH/HTTP/HTTPS).
+- **nginx or Apache already running:** adds the game as an extra site. Other sites are untouched, and
+  the config is validated and rolled back on any error. A free Let's Encrypt certificate is added.
+- **Anything else on 80/443** (for example another Docker web server): runs the game on a private port
+  and prints the one remaining step. Nothing else is changed.
+
+**Updating:** build in Unity, push `WebBuild/`, then on the VPS run:
+
+```bash
+sudo bash /opt/globalnftlegend/deploy/update.sh
+```
 
 ---
 

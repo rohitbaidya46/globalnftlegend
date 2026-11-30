@@ -3,7 +3,7 @@ using UnityEngine;
 namespace RidgeRush
 {
     /// <summary>
-    /// A small generative music engine running in OnAudioFilterRead: soft pad chords, a gentle
+    /// A small generative music engine (OnAudioFilterRead; pre-rendered loop on WebGL): soft pad chords, a gentle
     /// arpeggio, a bass line and a sparse melody, in the stage's key, scale, tempo and timbre.
     /// Original and endless; it costs a few oscillators per sample.
     /// </summary>
@@ -13,6 +13,7 @@ namespace RidgeRush
         [Range(0f, 1f)] public float volume = 0.22f;
 
         // parameters copied to plain fields for the audio thread
+#pragma warning disable 0414, 0169 // _playing/_fade are only read by the OnAudioFilterRead path (not WebGL)
         volatile bool _playing;
         int _root = 60;
         int[] _scale = { 0, 2, 4, 5, 7, 9, 11 };
@@ -24,6 +25,7 @@ namespace RidgeRush
         double _sampleRate = 48000;
         double _time;
         float _fade;
+#pragma warning restore 0414, 0169
 
         // per-step note state
         float[] _padFreqs = new float[3];
@@ -75,16 +77,22 @@ namespace RidgeRush
             _melodyScale = stage.musicScale == MusicScale.MajorPentatonic ? new[] { 0, 2, 4, 7, 9 }
                          : stage.musicScale == MusicScale.MinorPentatonic ? new[] { 0, 3, 5, 7, 10 }
                          : _scale;
-            _time = 0;
-            _lastStep = -1;
-            _fade = 0f;
             _playing = true;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            PlayRendered(stage.id);
+#else
+            ResetVoices();
+            _fade = 0f;
             if (!_src.isPlaying) _src.Play();
+#endif
         }
 
         public void Stop()
         {
             _playing = false;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            _src.Stop();
+#endif
         }
 
         static float Midi(int note) { return 440f * Mathf.Pow(2f, (note - 69) / 12f); }
@@ -138,6 +146,79 @@ namespace RidgeRush
         static float Sin01(double ph) { return (float)System.Math.Sin(ph * 2.0 * System.Math.PI); }
         static float Tri(double ph) { double p = ph - System.Math.Floor(ph); return (float)(p < 0.5 ? 4.0 * p - 1.0 : 3.0 - 4.0 * p); }
 
+        /// <summary>Advances the synth by one sample and returns it (before volume/fade).</summary>
+        float NextSample(double dt, double stepLen)
+        {
+            int step = (int)(_time / stepLen);
+            if (step != _lastStep) { _lastStep = step; OnStep(step); }
+
+            _ph0 = Wrap(_ph0 + _padFreqs[0] * dt);
+            _ph1 = Wrap(_ph1 + _padFreqs[1] * dt);
+            _ph2 = Wrap(_ph2 + _padFreqs[2] * dt);
+            _phArp = Wrap(_phArp + _arpFreq * dt);
+            _phBass = Wrap(_phBass + _bassFreq * dt);
+            _phMel = Wrap(_phMel + _melFreq * dt);
+
+            // pad: slow swell with gentle LFO
+            double barLen = stepLen * 8;
+            float barPos = (float)((_time % barLen) / barLen);
+            float padEnv = Mathf.Clamp01(barPos * 6f) * (0.75f + 0.25f * Mathf.Cos(barPos * Mathf.PI * 2f));
+            float pad = (Sin01(_ph0) + Sin01(_ph1) + Sin01(_ph2)) * 0.12f * padEnv;
+            if (_timbre == MusicTimbre.Pad) pad *= 1.6f;
+
+            float ta = (float)(_time - _arpStart);
+            float arp;
+            switch (_timbre)
+            {
+                case MusicTimbre.Pluck: arp = Tri(_phArp) * Mathf.Exp(-ta * 9f) * 0.22f; break;
+                case MusicTimbre.Bell: arp = (Sin01(_phArp) + 0.4f * Sin01(_phArp * 2.76)) * Mathf.Exp(-ta * 4f) * 0.16f; break;
+                case MusicTimbre.Pad: arp = Sin01(_phArp) * Mathf.Exp(-ta * 3f) * 0.08f; break;
+                default: arp = Sin01(_phArp) * Mathf.Exp(-ta * 6f) * 0.16f; break;
+            }
+            float tb = (float)(_time - _bassStart);
+            float bass = Sin01(_phBass) * Mathf.Exp(-tb * 2.5f) * 0.3f * Mathf.Clamp01(tb * 200f);
+            float tm = (float)(_time - _melStart);
+            float mel = (Sin01(_phMel) * 0.7f + Tri(_phMel) * 0.3f) * Mathf.Exp(-tm * 2.2f) * 0.14f * Mathf.Clamp01(tm * 100f);
+
+            _time += dt;
+            return pad + arp + bass + mel;
+        }
+
+        void ResetVoices()
+        {
+            _time = 0;
+            _lastStep = -1;
+            _arpStart = _bassStart = _melStart = -10;
+            _ph0 = _ph1 = _ph2 = _phArp = _phBass = _phMel = 0;
+        }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // Browsers don't support OnAudioFilterRead, so on WebGL the same synth renders an
+        // 8-bar loop into an AudioClip once per stage, which then loops seamlessly enough.
+        const int WebRate = 22050;
+        readonly System.Collections.Generic.Dictionary<string, AudioClip> _webClips = new System.Collections.Generic.Dictionary<string, AudioClip>();
+
+        void PlayRendered(string key)
+        {
+            AudioClip clip;
+            if (!_webClips.TryGetValue(key, out clip))
+            {
+                ResetVoices();
+                double stepLen = 60.0 / _tempo / 2.0;
+                int n = (int)(stepLen * 64 * WebRate); // 8 bars of 8 steps
+                var data = new float[n];
+                double dt = 1.0 / WebRate;
+                for (int i = 0; i < n; i++) data[i] = NextSample(dt, stepLen) * volume;
+                clip = AudioClip.Create("music_" + key, n, 1, WebRate, false);
+                clip.SetData(data, 0);
+                _webClips[key] = clip;
+            }
+            _src.Stop();
+            _src.clip = clip;
+            _src.loop = true;
+            _src.Play();
+        }
+#else
         void OnAudioFilterRead(float[] data, int channels)
         {
             if (!_playing && _fade <= 0f) return;
@@ -145,44 +226,12 @@ namespace RidgeRush
             double stepLen = 60.0 / _tempo / 2.0;
             for (int i = 0; i < data.Length; i += channels)
             {
-                int step = (int)(_time / stepLen);
-                if (step != _lastStep) { _lastStep = step; OnStep(step); }
-
                 float target = _playing ? 1f : 0f;
                 _fade += (target - _fade) * 0.0002f;
-
-                _ph0 = Wrap(_ph0 + _padFreqs[0] * dt);
-                _ph1 = Wrap(_ph1 + _padFreqs[1] * dt);
-                _ph2 = Wrap(_ph2 + _padFreqs[2] * dt);
-                _phArp = Wrap(_phArp + _arpFreq * dt);
-                _phBass = Wrap(_phBass + _bassFreq * dt);
-                _phMel = Wrap(_phMel + _melFreq * dt);
-
-                // pad: slow swell with gentle LFO
-                double barLen = stepLen * 8;
-                float barPos = (float)((_time % barLen) / barLen);
-                float padEnv = Mathf.Clamp01(barPos * 6f) * (0.75f + 0.25f * Mathf.Cos(barPos * Mathf.PI * 2f));
-                float pad = (Sin01(_ph0) + Sin01(_ph1) + Sin01(_ph2)) * 0.12f * padEnv;
-                if (_timbre == MusicTimbre.Pad) pad *= 1.6f;
-
-                float ta = (float)(_time - _arpStart);
-                float arp;
-                switch (_timbre)
-                {
-                    case MusicTimbre.Pluck: arp = Tri(_phArp) * Mathf.Exp(-ta * 9f) * 0.22f; break;
-                    case MusicTimbre.Bell: arp = (Sin01(_phArp) + 0.4f * Sin01(_phArp * 2.76)) * Mathf.Exp(-ta * 4f) * 0.16f; break;
-                    case MusicTimbre.Pad: arp = Sin01(_phArp) * Mathf.Exp(-ta * 3f) * 0.08f; break;
-                    default: arp = Sin01(_phArp) * Mathf.Exp(-ta * 6f) * 0.16f; break;
-                }
-                float tb = (float)(_time - _bassStart);
-                float bass = Sin01(_phBass) * Mathf.Exp(-tb * 2.5f) * 0.3f * Mathf.Clamp01(tb * 200f);
-                float tm = (float)(_time - _melStart);
-                float mel = (Sin01(_phMel) * 0.7f + Tri(_phMel) * 0.3f) * Mathf.Exp(-tm * 2.2f) * 0.14f * Mathf.Clamp01(tm * 100f);
-
-                float s = (pad + arp + bass + mel) * volume * _fade;
+                float s = NextSample(dt, stepLen) * volume * _fade;
                 for (int c = 0; c < channels; c++) data[i + c] += s;
-                _time += dt;
             }
         }
+#endif
     }
 }

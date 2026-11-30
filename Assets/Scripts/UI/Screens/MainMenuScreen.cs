@@ -50,7 +50,7 @@ namespace RidgeRush
             AddRowButton(row, Loc.T("choose_vehicle"), UIFactory.Blue, () => UI.Show(ScreenId.VehicleSelect), SpriteFactory.Icon("engine"));
             AddRowButton(row, Loc.T("driver"), UIFactory.Purple, () => UI.Show(ScreenId.Driver), SpriteFactory.Icon("star"));
             AddRowButton(row, Loc.T("settings"), UIFactory.Grey, () => { UI.SettingsReturn = null; UI.Show(ScreenId.Settings); }, SpriteFactory.Icon("gear"));
-            if (!SaveSystem.Data.adsRemoved)
+            if (!SaveSystem.Data.adsRemoved && IAPManager.StoreAvailable)
                 AddRowButton(row, Loc.T("remove_ads"), UIFactory.Orange, BuyRemoveAds, SpriteFactory.Icon("video"));
         }
 

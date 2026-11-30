@@ -461,7 +461,7 @@
   var ui = $('ui'), ov = $('overlay'), hud = $('hud'), toasts = $('toasts');
   var current = null;
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function coinBadge() { return '<div class="coins"><img alt="" src="' + Art.coinIcon() + '"><span class="coinval">' + RR.fmt(D().coins) + '</span></div>'; }
+  function coinBadge() { return '<div class="coins"><img alt="" src="' + Art.coinIcon() + '"><span class="coinval">' + RR.fmt(D().coins) + '</span><small class="unit">NLT</small></div>'; }
   function toast(text, color) {
     var el = document.createElement('div');
     el.className = 'toast'; el.textContent = text; el.style.color = color || '#fff';
@@ -620,7 +620,7 @@
     hud.innerHTML =
       '<div class="tl"><div class="fuel"><img alt="" src="' + Art.fuelIcon() + '"><div class="bar"><i id="fuelbar"></i></div></div>' +
       '<div class="lowfuel" id="lowfuel">' + esc(T('low_fuel')) + '</div>' +
-      '<div class="hudcoins"><img alt="" src="' + Art.coinIcon() + '"><span id="hudcoins">0</span></div></div>' +
+      '<div class="hudcoins"><img alt="" src="' + Art.coinIcon() + '"><span id="hudcoins">0</span><small class="unit">NLT</small></div></div>' +
       '<div class="dist outline"><b id="huddist">0 m</b><span id="hudbest"></span></div>' +
       '<button id="pause" data-a="pause" aria-label="Pause">❚❚</button>' +
       '<div class="pedal" id="brake">' + esc(T('brake')) + '</div><div class="pedal" id="gas">' + esc(T('gas')) + '</div>';

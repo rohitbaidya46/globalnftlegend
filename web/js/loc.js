@@ -134,11 +134,11 @@ window.RR_LOC = {
 "Sem recorde"
 ],
 "not_enough_coins": [
-"Not enough coins!",
-"¡Monedas insuficientes!",
-"Pas assez de pièces !",
-"Nicht genug Münzen!",
-"Moedas insuficientes!"
+"Not enough NLT Points!",
+"¡NLT Points insuficientes!",
+"Pas assez de NLT Points !",
+"Nicht genug NLT Points!",
+"NLT Points insuficientes!"
 ],
 "unlocked_toast": [
 "Unlocked!",
@@ -288,11 +288,11 @@ window.RR_LOC = {
 "Distância"
 ],
 "coins_collected": [
-"Coins collected",
-"Monedas recogidas",
-"Pièces ramassées",
-"Gesammelte Münzen",
-"Moedas coletadas"
+"NLT Points collected",
+"NLT Points recogidos",
+"NLT Points ramassés",
+"Gesammelte NLT Points",
+"NLT Points coletados"
 ],
 "trick_bonus": [
 "Trick bonus",
@@ -323,11 +323,11 @@ window.RR_LOC = {
 "MELHORAR"
 ],
 "double_coins": [
-"x2 COINS",
-"x2 MONEDAS",
-"x2 PIÈCES",
-"x2 MÜNZEN",
-"x2 MOEDAS"
+"x2 NLT POINTS",
+"x2 NLT POINTS",
+"x2 NLT POINTS",
+"x2 NLT POINTS",
+"x2 NLT POINTS"
 ],
 "continue_fuel": [
 "CONTINUE",
@@ -344,11 +344,11 @@ window.RR_LOC = {
 "Tanque cheio, uma vez"
 ],
 "doubled": [
-"Coins doubled!",
-"¡Monedas duplicadas!",
-"Pièces doublées !",
-"Münzen verdoppelt!",
-"Moedas dobradas!"
+"NLT Points doubled!",
+"¡NLT Points duplicados!",
+"NLT Points doublés !",
+"NLT Points verdoppelt!",
+"NLT Points dobrados!"
 ],
 "ad_unavailable": [
 "Video not available right now",

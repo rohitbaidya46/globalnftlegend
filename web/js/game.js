@@ -662,7 +662,8 @@
     menu: function () {
       var st = byId(STG, D().selectedStage), v = byId(VEH, D().selectedVehicle), best = RR.Save.best(st.id);
       return '<div class="screen">' +
-        '<div class="topbar"><button class="btn grey" data-a="howto" aria-label="' + esc(T('how_to_play')) + '">❓ ' + esc(T('help')) + '</button>' + coinBadge() + '</div>' +
+        '<div class="topbar"><div class="row" style="justify-content:flex-start"><button class="btn grey" data-a="howto" aria-label="' + esc(T('how_to_play')) + '">❓ ' + esc(T('help')) + '</button>' +
+        (RR.isApp ? '' : '<button class="btn green" data-a="getapp">📱 ' + esc(T('get_app')) + '</button>') + '</div>' + coinBadge() + '</div>' +
         '<div class="center">' +
         '<h1 class="title">RIDGE RUSH</h1><p class="tag outline">' + esc(T('tagline')) + '</p>' +
         '<div class="row"><button class="btn big green" data-a="play">▶ ' + esc(T('play')) + '</button></div>' +
@@ -670,7 +671,7 @@
         '<button class="btn red" style="font-size:2.6rem" data-a="online">🌐 ' + esc(T('race_online')) + '</button></div>' +
         '<p class="summary outline">' + esc(stageName(st)) + '  •  ' + esc(v.name) + (best > 0 ? '  •  ' + esc(T('best_m', RR.fmt(best))) : '') + '</p>' +
         '</div>' +
-        '<div class="row">' +
+        '<div class="row menurow">' +
         '<button class="btn blue" data-a="garage">🚙 ' + esc(T('choose_vehicle')) + '</button>' +
         '<button class="btn purple" data-a="driver">⭐ ' + esc(T('characters')) + '</button>' +
         '<button class="btn grey" data-a="settings">⚙ ' + esc(T('settings')) + '</button>' +
@@ -872,6 +873,15 @@
   }
 
   var OVERLAYS = {
+    getApp: function () {
+      return '<div class="screen dim"><div class="modal howto" style="min-width:56rem;max-width:72rem">' +
+        '<h2>📱 ' + esc(T('get_app')) + '</h2>' +
+        '<a class="btn green" style="font-size:2.6rem" href="/downloads/ridge-rush.apk" download="ridge-rush.apk">🤖 ' + esc(T('apk_download')) + '</a>' +
+        '<p class="credits">' + esc(T('apk_steps')) + '</p>' +
+        '<div class="row"><span class="store">▶ Google Play · ' + esc(T('soon')) + '</span><span class="store"> App Store · ' + esc(T('soon')) + '</span></div>' +
+        '<p class="credits">' + esc(T('ios_note')) + '</p>' +
+        '<button class="btn grey" data-a="closeov">◀ ' + esc(T('back')) + '</button></div></div>';
+    },
     moreGames: function () {
       var game = function (icon, name, key) { return '<div class="tip"><div class="ti">' + icon + '</div><div><b>' + esc(name) + ' <small class="soon">' + esc(T('soon')) + '</small></b><span>' + esc(T(key)) + '</span></div></div>'; };
       return '<div class="screen dim"><div class="modal howto" style="min-width:56rem">' +
@@ -1109,6 +1119,7 @@
       case 'closeov': hideOverlay(); break;
       case 'mic': Voice.toggleMic(); break;
       case 'moregames': showOverlay('moreGames'); break;
+      case 'getapp': showOverlay('getApp'); break;
       case 'web3': showScreen('web3'); if (Web3.token) Web3.refresh(); break;
       case 'w3connect': Web3.connect(); break;
       case 'w3disconnect': Web3.disconnect(); break;
@@ -1592,6 +1603,23 @@
     setTimeout(function () { sp.parentNode.removeChild(sp); }, 450);
     showScreen('menu');
   }, 1800);
+
+  // Android app Back button: returns true when the game handled it, false on the main menu (app goes to background)
+  window.RidgeRushBack = function () {
+    var o = ov.dataset.name;
+    if (G.state === 'playing' && G.s) { pause(); return true; }
+    if (o) {
+      if (o === 'pause') resume();
+      else if (o === 'settings') action('closesettings', document.body);
+      else if (o === 'over' || o === 'levelDone' || o === 'raceResults' || o === 'raceWait') leaveRun('menu');
+      else hideOverlay();
+      return true;
+    }
+    if (current === 'lobby') { Net.leave(); showScreen('online'); return true; }
+    if (current && current !== 'menu') { showScreen(current === 'garage' ? 'stages' : 'menu'); return true; }
+    return false;
+  };
+  RR.isApp = /RidgeRushApp\//.test(navigator.userAgent);
 
   // test hook (used by automated checks; harmless in production)
   window.RidgeRush = { G: G, input: input, startRun: startRun, action: action, endRun: endRun, Net: Net, Voice: Voice, Web3: Web3, levelOpts: levelOpts };

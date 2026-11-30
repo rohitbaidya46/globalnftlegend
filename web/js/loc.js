@@ -1497,5 +1497,33 @@ window.RR_LOC = {
 "À propos & FAQ",
 "Info & FAQ",
 "Sobre & FAQ"
+],
+"get_app": [
+"GET APP",
+"DESCARGAR APP",
+"APPLI",
+"APP",
+"BAIXAR APP"
+],
+"apk_download": [
+"Download for Android (APK)",
+"Descargar para Android (APK)",
+"Télécharger pour Android (APK)",
+"Für Android laden (APK)",
+"Baixar para Android (APK)"
+],
+"apk_steps": [
+"After downloading, open the file and allow \"Install unknown apps\" for your browser when Android asks. The app updates itself automatically.",
+"Tras descargar, abre el archivo y permite \"Instalar apps desconocidas\" si Android lo pide. La app se actualiza sola.",
+"Après le téléchargement, ouvre le fichier et autorise « Installer des applis inconnues » si Android le demande. L'appli se met à jour seule.",
+"Öffne die Datei nach dem Download und erlaube „Unbekannte Apps installieren\", wenn Android fragt. Die App aktualisiert sich selbst.",
+"Depois de baixar, abra o arquivo e permita \"Instalar apps desconhecidos\" se o Android pedir. O app se atualiza sozinho."
+],
+"ios_note": [
+"On iPhone, play in Safari and tap Share → Add to Home Screen for an app icon.",
+"En iPhone, juega en Safari y toca Compartir → Añadir a pantalla de inicio.",
+"Sur iPhone, joue dans Safari puis Partager → Sur l'écran d'accueil.",
+"Auf dem iPhone in Safari spielen und Teilen → Zum Home-Bildschirm tippen.",
+"No iPhone, jogue no Safari e toque Compartilhar → Adicionar à Tela de Início."
 ]
 };

@@ -39,6 +39,7 @@
           { "@type": "Question", "name": "How do I race my friends?", "acceptedAnswer": { "@type": "Answer", "text": "Tap RACE ONLINE, type your name, then create a room and share the 4-letter code. Up to 4 players race to 1,000 m and can talk with voice chat." } },
           { "@type": "Question", "name": "What are NLT Points?", "acceptedAnswer": { "@type": "Answer", "text": "NLT Points are the in-game currency. You collect them on the track and earn them with tricks, levels and races, then spend them on vehicles, upgrades, characters and colours." } },
           { "@type": "Question", "name": "Do I need a crypto wallet?", "acceptedAnswer": { "@type": "Answer", "text": "No. The whole game works without a wallet. Connecting a wallet is optional and only needed for web3 features such as claiming NLT tokens or using the Creator Shop." } },
+          { "@type": "Question", "name": "Is there a mobile app?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Android players can download the APK from globalnftlegend.net. Google Play and App Store versions are coming soon." } },
           { "@type": "Question", "name": "Will there be more games?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. More Global NFT Legend games are in development and will be announced on this site first." } }
         ]
       }
@@ -68,6 +69,9 @@
     summary { cursor: pointer; font-weight: 700; }
     .soon { position: relative; }
     .soon .tag { position: absolute; top: 14px; right: 14px; background: var(--gold); color: #222; font-size: 12px; font-weight: 900; border-radius: 8px; padding: 2px 8px; }
+    .stores { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 6px 0 10px; }
+    .stores .play { margin-top: 0; }
+    .store { background: #0F1720; border: 2px solid rgba(255,255,255,.25); border-radius: 14px; padding: 12px 20px; font-weight: 800; }
     footer { margin-top: 40px; padding: 26px 0 40px; color: var(--muted); font-size: 14px; border-top: 1px solid rgba(255,255,255,.08); }
   </style>
 </head>
@@ -119,6 +123,17 @@
       <p>Everything in Ridge Rush works without a crypto wallet. Players who want more can connect a wallet (MetaMask, Coinbase Wallet and others) to claim NLT Points as NLT tokens within daily limits, and to unlock items in the Creator Shop with ETH on the Base / Ethereum network. Web3 features are optional and are switched on in stages.</p>
     </section>
 
+    <section id="app">
+      <h2>Get the app</h2>
+      <p>Play in any browser, or install Ridge Rush on your phone:</p>
+      <div class="stores">
+        <a class="play" href="/downloads/ridge-rush.apk" download="ridge-rush.apk">🤖 Download for Android (APK)</a>
+        <span class="store">▶ Google Play · coming soon</span>
+        <span class="store"> App Store · coming soon</span>
+      </div>
+      <p style="color:var(--muted)">After downloading the APK, open it and allow "Install unknown apps" for your browser when Android asks. The app always runs the latest version of the game. On iPhone, play in Safari and tap <b>Share → Add to Home Screen</b> for an app icon.</p>
+    </section>
+
     <section id="coming-soon">
       <h2>More games coming soon</h2>
       <p>Ridge Rush is the first game from Global NFT Legend. More are on the way, and these are some of the ideas in development (working titles):</p>
@@ -137,13 +152,14 @@
       <details><summary>How do I race my friends?</summary><p>Tap RACE ONLINE, type your name, create a room and share the 4-letter code. Up to 4 players can race and talk with voice chat.</p></details>
       <details><summary>What are NLT Points?</summary><p>They're the in-game currency. You collect them on the track and earn them with tricks, levels and races, then spend them on vehicles, upgrades, characters and colours.</p></details>
       <details><summary>Do I need a crypto wallet?</summary><p>No. The whole game works without a wallet. A wallet is only needed for the optional web3 features.</p></details>
+      <details><summary>Is there a mobile app?</summary><p>Yes. Android players can download the APK from this page. Google Play and App Store versions are coming soon. On iPhone you can add the game to your home screen from Safari.</p></details>
       <details><summary>Is my progress saved?</summary><p>Yes. Progress is saved in your browser on that device. Clearing your browser data resets it.</p></details>
     </section>
   </main>
 
   <footer>
     <div class="wrap">
-      <p><a href="/">Play Ridge Rush</a> · <a href="/about.html#how-to-play">How to play</a> · <a href="/about.html#online">Online racing</a> · <a href="/about.html#coming-soon">More games</a> · <a href="/about.html#faq">FAQ</a></p>
+      <p><a href="/">Play Ridge Rush</a> · <a href="/about.html#how-to-play">How to play</a> · <a href="/about.html#online">Online racing</a> · <a href="/about.html#app">Android app</a> · <a href="/about.html#coming-soon">More games</a> · <a href="/about.html#faq">FAQ</a></p>
       <p>© Global NFT Legend. All game art, music and sound in Ridge Rush are original. The physics use the open-source planck.js (Box2D) library under the MIT licence.</p>
     </div>
   </footer>

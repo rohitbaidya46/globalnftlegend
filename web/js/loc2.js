@@ -1,5 +1,8 @@
 // Ridge Rush: text for daily rewards, missions, weekly event, ghosts, cloud save, hints (EN, ES, FR, DE, PT).
 Object.assign(window.RR_LOC, {
+"more_games_intro": ["Play SkyControl Academy now. More Global NFT Legend games are on the way (working titles):", "Juega ya a SkyControl Academy. Más juegos de Global NFT Legend en camino (títulos provisionales):", "Joue dès maintenant à SkyControl Academy. D'autres jeux Global NFT Legend arrivent (titres provisoires) :", "Spiele jetzt SkyControl Academy. Weitere Global-NFT-Legend-Spiele folgen (Arbeitstitel):", "Jogue SkyControl Academy agora. Mais jogos Global NFT Legend a caminho (títulos provisórios):"],
+"new_tag": ["NEW", "NUEVO", "NOUVEAU", "NEU", "NOVO"],
+"game_atc": ["Be the air traffic controller at Mumbai airport: land planes safely, then learn how real pilots and controllers work.", "Sé el controlador aéreo del aeropuerto de Bombay: aterriza aviones con seguridad y aprende cómo trabajan pilotos y controladores reales.", "Deviens contrôleur aérien à l'aéroport de Mumbai : fais atterrir les avions en sécurité et découvre le vrai métier de pilote et de contrôleur.", "Sei Fluglotse am Flughafen Mumbai: Lande Flugzeuge sicher und lerne, wie echte Piloten und Lotsen arbeiten.", "Seja o controlador de tráfego aéreo do aeroporto de Mumbai: pouse aviões com segurança e aprenda como pilotos e controladores reais trabalham."],
 "pts_unit": ["PTS", "PTS", "PTS", "PTS", "PTS"],
 "daily": ["DAILY", "DIARIO", "QUOTIDIEN", "TÄGLICH", "DIÁRIO"],
 "event": ["EVENT", "EVENTO", "ÉVÉNEMENT", "EVENT", "EVENTO"],

@@ -2,17 +2,7 @@
 # and reverse-proxies to this one.
 :80 {
 	root * /srv
-	encode {
-		zstd
-		gzip
-		match {
-			header Content-Type text/*
-			header Content-Type application/javascript*
-			header Content-Type application/wasm*
-			header Content-Type application/octet-stream*
-			header Content-Type application/json*
-		}
-	}
+	encode zstd gzip
 	header /Build/* Cache-Control "public, max-age=3600"
 	header /index.html Cache-Control "no-cache"
 	file_server

@@ -6,7 +6,8 @@
 #   git clone https://<TOKEN>@github.com/rohitbaidya46/globalnftlegend.git /opt/globalnftlegend \
 #     && bash /opt/globalnftlegend/deploy/install.sh
 #
-# Serves the Unity WebGL build in WebBuild/ on your domain with HTTPS.
+# Serves the browser game in web/ (HTML5, ready to go) on your domain with HTTPS.
+# To serve a Unity WebGL build instead, run with SITE_DIR=WebBuild.
 #  - Ports 80/443 free      → installs Caddy (Docker) with automatic HTTPS + firewall.
 #  - nginx / Apache present → ADDS the game as an extra site (existing sites untouched,
 #                             config validated and rolled back on error) + Let's Encrypt.
@@ -71,10 +72,10 @@ fi
 cd "$INSTALL_DIR"
 ok "Code in $INSTALL_DIR ($(git rev-parse --short HEAD))"
 
-[ -f WebBuild/index.html ] || die "No web build found (WebBuild/index.html is missing).
-   On your PC: open the project in Unity → menu 'Ridge Rush > Build WebGL for VPS',
-   then commit and push the WebBuild folder to GitHub, and run this installer again."
-chmod -R a+rX WebBuild
+SITE_DIR="${SITE_DIR:-web}"
+[ -f "$SITE_DIR/index.html" ] || die "No game found in $INSTALL_DIR/$SITE_DIR (index.html is missing).
+   Make sure the latest code is pushed to GitHub, then run this installer again."
+chmod -R a+rX "$SITE_DIR"
 
 # ── 4. Detect other web servers (never disturb them) ──
 port_owner() { ss -Htlnp "sport = :$1" 2>/dev/null | grep -oP 'users:\(\("\K[^"]+' | head -1 || true; }
@@ -104,6 +105,7 @@ DOMAIN=$DOMAIN
 ACME_EMAIL=$ACME_EMAIL
 WEB_MODE=$WEB_MODE
 WEB_PORT=$WEB_PORT
+SITE_DIR=$SITE_DIR
 COMPOSE_FILE=docker-compose.yml:$([ "$WEB_MODE" = caddy ] && echo compose.public.yml || echo compose.private.yml)
 EOF
   chmod 600 "$ENV_FILE"
@@ -158,7 +160,7 @@ get_cert() {
   fi
 }
 
-ROOT="$INSTALL_DIR/WebBuild"
+ROOT="$INSTALL_DIR/$SITE_DIR"
 if [ "$WEB_MODE" = nginx ]; then
   step "Adding $DOMAIN to nginx (other sites untouched)"
   CONF_DIR=/etc/nginx/sites-available; [ -d "$CONF_DIR" ] || CONF_DIR=/etc/nginx/conf.d
@@ -242,4 +244,4 @@ case "$WEB_MODE" in
     echo "  reverse-proxies to http://127.0.0.1:$WEB_PORT  (if that server runs in Docker, use"
     echo "  http://host.docker.internal:$WEB_PORT with extra_hosts: host.docker.internal:host-gateway)." ;;
 esac
-echo "  Update after pushing a new WebBuild:  sudo bash $INSTALL_DIR/deploy/update.sh"
+echo "  Update after pushing changes to GitHub:  sudo bash $INSTALL_DIR/deploy/update.sh"

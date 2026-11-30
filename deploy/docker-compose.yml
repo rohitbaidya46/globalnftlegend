@@ -1,4 +1,4 @@
-# Static web server for the Ridge Rush WebGL build. Used by install.sh / update.sh
+# Static web server for the Ridge Rush browser game (web/ folder). Used by install.sh / update.sh
 # (run from this folder; deploy/.env selects public or private mode via COMPOSE_FILE).
 name: globalnftlegend
 services:
@@ -9,7 +9,7 @@ services:
       DOMAIN: ${DOMAIN:-localhost}
       ACME_EMAIL: ${ACME_EMAIL:-}
     volumes:
-      - ../WebBuild:/srv:ro
+      - ../${SITE_DIR:-web}:/srv:ro
       - caddy_data:/data
       - caddy_config:/config
 

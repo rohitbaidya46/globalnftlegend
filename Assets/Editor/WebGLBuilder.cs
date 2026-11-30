@@ -56,7 +56,7 @@ namespace RidgeRush.EditorTools
                 EditorUtility.DisplayDialog("Ridge Rush",
                     "WebGL build ready in the WebBuild folder (" + size + " MB).\n\n" +
                     "Next: commit and push WebBuild to GitHub, then on the VPS run:\n" +
-                    "sudo bash /opt/globalnftlegend/deploy/update.sh", "OK");
+                    "SITE_DIR=WebBuild bash /opt/globalnftlegend/deploy/install.sh", "OK");
         }
 
         static void Fail(string message)

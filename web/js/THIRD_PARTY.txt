@@ -1,0 +1,3 @@
+planck.min.js: Planck.js v1.4.2 (https://github.com/piqnt/planck.js), a JavaScript port of Box2D.
+The MIT License. Copyright (c) Erin Catto, Ali Shakiba.
+Everything else in web/ is original Ridge Rush code and art.

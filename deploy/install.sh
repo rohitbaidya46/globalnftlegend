@@ -13,7 +13,8 @@
 #                             config validated and rolled back on error) + Let's Encrypt.
 #  - anything else on 80/443 (e.g. another Docker web server) → runs the game on a private
 #                             port and prints the one remaining step. Nothing is touched.
-# Safe to re-run. Optional env vars: DOMAIN, ACME_EMAIL, REPO_URL, INSTALL_DIR, NONINTERACTIVE=1, SKIP_FIREWALL=1
+# Safe to re-run. SKIP_PULL=1 uses files already copied to INSTALL_DIR (no GitHub access).
+# Optional env vars: DOMAIN, ACME_EMAIL, REPO_URL, INSTALL_DIR, NONINTERACTIVE=1, SKIP_FIREWALL=1
 # ──────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -60,7 +61,10 @@ ok "git, curl ready"
 
 # ── 3. Code ──
 step "Downloading the game"
-if [ -d "$INSTALL_DIR/.git" ]; then
+if [ "${SKIP_PULL:-0}" = 1 ]; then
+  [ -d "$INSTALL_DIR" ] || die "SKIP_PULL=1 but $INSTALL_DIR does not exist. Copy the project there first."
+  ok "Using the files already in $INSTALL_DIR (SKIP_PULL=1, no GitHub access needed)"
+elif [ -d "$INSTALL_DIR/.git" ]; then
   git -C "$INSTALL_DIR" pull --ff-only -q || die "Could not update $INSTALL_DIR (local changes?)."
 else
   mkdir -p "$(dirname "$INSTALL_DIR")"
@@ -70,7 +74,7 @@ else
    REPO_URL=https://<TOKEN>@github.com/rohitbaidya46/globalnftlegend.git bash install.sh"
 fi
 cd "$INSTALL_DIR"
-ok "Code in $INSTALL_DIR ($(git rev-parse --short HEAD))"
+ok "Code in $INSTALL_DIR ($(git rev-parse --short HEAD 2>/dev/null || echo 'copied files'))"
 
 SITE_DIR="${SITE_DIR:-web}"
 [ -f "$SITE_DIR/index.html" ] || die "No game found in $INSTALL_DIR/$SITE_DIR (index.html is missing).

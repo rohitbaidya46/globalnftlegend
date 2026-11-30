@@ -46,10 +46,22 @@ if [ -f "$ENV_FILE" ]; then
   set +a
   ok "Existing installation found for $DOMAIN (mode: $WEB_MODE). Settings kept."
 else
-  DOMAIN="${DOMAIN:-$(ask "Domain for the game, without https:// (e.g. play.example.com)" "")}"
-  [ -n "$DOMAIN" ] || die "A domain is required."
-  DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%%/*}"
-  ACME_EMAIL="${ACME_EMAIL:-$(ask "Email for HTTPS certificate notices" "")}"
+  valid_domain() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]]; }
+  valid_email() { [ -z "$1" ] || [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]]; }
+  for _ in 1 2 3; do
+    DOMAIN="${DOMAIN:-$(ask "Domain for the game, without https:// (e.g. play.example.com)" "")}"
+    DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%%/*}"
+    DOMAIN="$(echo "$DOMAIN" | tr 'A-Z' 'a-z' | tr -d '[:space:]')"
+    valid_domain "$DOMAIN" && break
+    warn "'$DOMAIN' is not a domain name. Type only the domain, like play.example.com"; DOMAIN=""
+  done
+  valid_domain "$DOMAIN" || die "No valid domain given."
+  for _ in 1 2 3; do
+    ACME_EMAIL="${ACME_EMAIL:-$(ask "Email for HTTPS certificate notices (or leave empty)" "")}"
+    valid_email "$ACME_EMAIL" && break
+    warn "'$ACME_EMAIL' is not an email address."; ACME_EMAIL=""
+  done
+  valid_email "$ACME_EMAIL" || ACME_EMAIL=""
 fi
 
 # ── 2. Base packages ──

@@ -713,5 +713,355 @@ window.RR_LOC = {
 "Chargement...",
 "Laden...",
 "Carregando..."
+],
+"outfit.mira": [
+"Mira",
+"Mira",
+"Mira",
+"Mira",
+"Mira"
+],
+"outfit.kiko": [
+"Kiko",
+"Kiko",
+"Kiko",
+"Kiko",
+"Kiko"
+],
+"outfit.bolt": [
+"Bolt",
+"Bolt",
+"Bolt",
+"Bolt",
+"Bolt"
+],
+"outfit.zara": [
+"Zara",
+"Zara",
+"Zara",
+"Zara",
+"Zara"
+],
+"bio.mira": [
+"Mira fixes engines with a hairpin and never brakes on downhills.",
+"Mira arregla motores con una horquilla y nunca frena en bajada.",
+"Mira répare les moteurs avec une épingle et ne freine jamais en descente.",
+"Mira repariert Motoren mit einer Haarnadel und bremst nie bergab.",
+"Mira conserta motores com um grampo e nunca freia na descida."
+],
+"bio.kiko": [
+"Kiko keeps his cap on through every flip. Every single one.",
+"Kiko no pierde la gorra en ningún mortal. En ninguno.",
+"Kiko garde sa casquette à chaque salto. Chaque fois.",
+"Kiko behält seine Kappe bei jedem Salto auf. Bei jedem.",
+"Kiko nunca perde o boné nos mortais. Nunca."
+],
+"bio.bolt": [
+"Bolt is a garage robot who learned to drive by watching Pip.",
+"Bolt es un robot de taller que aprendió a conducir mirando a Pip.",
+"Bolt est un robot de garage qui a appris à conduire en regardant Pip.",
+"Bolt ist ein Werkstattroboter, der durch Zuschauen bei Pip fahren lernte.",
+"Bolt é um robô de oficina que aprendeu a dirigir vendo o Pip."
+],
+"bio.zara": [
+"Zara maps every hill and remembers every fuel can.",
+"Zara mapea cada colina y recuerda cada bidón.",
+"Zara cartographie chaque colline et se souvient de chaque bidon.",
+"Zara kartiert jeden Hügel und merkt sich jeden Kanister.",
+"Zara mapeia cada colina e lembra de cada galão."
+],
+"characters": [
+"CHARACTERS",
+"PERSONAJES",
+"PERSONNAGES",
+"FIGUREN",
+"PERSONAGENS"
+],
+"skins": [
+"Colours",
+"Colores",
+"Couleurs",
+"Farben",
+"Cores"
+],
+"levels": [
+"LEVELS",
+"NIVELES",
+"NIVEAUX",
+"LEVEL",
+"NÍVEIS"
+],
+"level_n": [
+"Level {0}",
+"Nivel {0}",
+"Niveau {0}",
+"Level {0}",
+"Nível {0}"
+],
+"level_complete": [
+"LEVEL {0} COMPLETE!",
+"¡NIVEL {0} COMPLETADO!",
+"NIVEAU {0} TERMINÉ !",
+"LEVEL {0} GESCHAFFT!",
+"NÍVEL {0} CONCLUÍDO!"
+],
+"levels_hint": [
+"Reach the finish line. Every level is longer and harder, and pays more.",
+"Llega a la meta. Cada nivel es más largo, más difícil y paga más.",
+"Atteins l'arrivée. Chaque niveau est plus long, plus dur et rapporte plus.",
+"Erreiche das Ziel. Jedes Level ist länger, schwerer und bringt mehr.",
+"Chegue à linha de chegada. Cada nível é mais longo, mais difícil e paga mais."
+],
+"next_level": [
+"NEXT LEVEL",
+"SIGUIENTE NIVEL",
+"NIVEAU SUIVANT",
+"NÄCHSTES LEVEL",
+"PRÓXIMO NÍVEL"
+],
+"reward": [
+"Reward",
+"Premio",
+"Récompense",
+"Belohnung",
+"Prêmio"
+],
+"replay": [
+"replay",
+"repetición",
+"rejoué",
+"Wiederholung",
+"repetição"
+],
+"finish": [
+"FINISH",
+"META",
+"ARRIVÉE",
+"ZIEL",
+"CHEGADA"
+],
+"race_online": [
+"RACE ONLINE",
+"CARRERA ONLINE",
+"COURSE EN LIGNE",
+"ONLINE-RENNEN",
+"CORRIDA ONLINE"
+],
+"your_name": [
+"Your name",
+"Tu nombre",
+"Ton nom",
+"Dein Name",
+"Seu nome"
+],
+"quick_race": [
+"QUICK RACE",
+"CARRERA RÁPIDA",
+"COURSE RAPIDE",
+"SCHNELLES RENNEN",
+"CORRIDA RÁPIDA"
+],
+"quick_hint": [
+"Race up to 4 players to 1,000 m. Empty places are filled by computer racers.",
+"Compite con hasta 4 jugadores hasta 1.000 m. Los huecos se llenan con pilotos de la máquina.",
+"Jusqu'à 4 joueurs jusqu'à 1 000 m. Les places vides sont prises par l'ordinateur.",
+"Bis zu 4 Spieler bis 1.000 m. Leere Plätze füllt der Computer.",
+"Até 4 jogadores até 1.000 m. Vagas vazias são preenchidas pelo computador."
+],
+"create_room": [
+"CREATE ROOM",
+"CREAR SALA",
+"CRÉER UNE SALLE",
+"RAUM ERSTELLEN",
+"CRIAR SALA"
+],
+"code": [
+"CODE",
+"CÓDIGO",
+"CODE",
+"CODE",
+"CÓDIGO"
+],
+"join": [
+"JOIN",
+"UNIRSE",
+"REJOINDRE",
+"BEITRETEN",
+"ENTRAR"
+],
+"room_code": [
+"Room code",
+"Código de sala",
+"Code de la salle",
+"Raumcode",
+"Código da sala"
+],
+"waiting": [
+"Waiting for players…",
+"Esperando jugadores…",
+"En attente de joueurs…",
+"Warte auf Spieler…",
+"Aguardando jogadores…"
+],
+"starts_in": [
+"Race starts in {0}s",
+"La carrera empieza en {0}s",
+"Départ dans {0}s",
+"Start in {0}s",
+"A corrida começa em {0}s"
+],
+"host_start": [
+"Press START when everyone is in",
+"Pulsa EMPEZAR cuando estén todos",
+"Appuie sur DÉPART quand tout le monde est là",
+"Drücke START, wenn alle da sind",
+"Aperte INICIAR quando todos entrarem"
+],
+"wait_host": [
+"Waiting for the host to start",
+"Esperando a que el anfitrión empiece",
+"En attente de l'hôte",
+"Warte auf den Gastgeber",
+"Aguardando o anfitrião"
+],
+"start": [
+"START",
+"EMPEZAR",
+"DÉPART",
+"START",
+"INICIAR"
+],
+"leave": [
+"LEAVE",
+"SALIR",
+"QUITTER",
+"VERLASSEN",
+"SAIR"
+],
+"leave_race": [
+"LEAVE RACE",
+"ABANDONAR",
+"QUITTER LA COURSE",
+"RENNEN VERLASSEN",
+"SAIR DA CORRIDA"
+],
+"race_live": [
+"The race keeps going while this is open.",
+"La carrera sigue mientras esto está abierto.",
+"La course continue pendant ce temps.",
+"Das Rennen läuft weiter.",
+"A corrida continua enquanto isto está aberto."
+],
+"finished": [
+"FINISHED",
+"¡META!",
+"ARRIVÉ",
+"IM ZIEL",
+"CHEGOU"
+],
+"waiting_others": [
+"Waiting for the other racers…",
+"Esperando al resto…",
+"En attente des autres…",
+"Warte auf die anderen…",
+"Aguardando os outros…"
+],
+"race_results": [
+"RACE RESULTS",
+"RESULTADOS",
+"RÉSULTATS",
+"ERGEBNISSE",
+"RESULTADOS"
+],
+"race_again": [
+"RACE AGAIN",
+"OTRA CARRERA",
+"REJOUER",
+"NOCHMAL",
+"CORRER DE NOVO"
+],
+"checkpoint": [
+"Checkpoint {0} m",
+"Control {0} m",
+"Point de contrôle {0} m",
+"Checkpoint {0} m",
+"Checkpoint {0} m"
+],
+"respawn": [
+"Back on track!",
+"¡De vuelta a la pista!",
+"De retour en piste !",
+"Zurück auf der Strecke!",
+"De volta à pista!"
+],
+"player_finished": [
+"{0} finished #{1}",
+"{0} llegó #{1}",
+"{0} arrive #{1}",
+"{0} im Ziel #{1}",
+"{0} chegou #{1}"
+],
+"you_win": [
+"YOU WIN!",
+"¡GANASTE!",
+"GAGNÉ !",
+"GEWONNEN!",
+"VOCÊ VENCEU!"
+],
+"go": [
+"GO!",
+"¡YA!",
+"PARTEZ !",
+"LOS!",
+"VAI!"
+],
+"connecting": [
+"Connecting…",
+"Conectando…",
+"Connexion…",
+"Verbinde…",
+"Conectando…"
+],
+"net_error": [
+"Cannot reach the race server. Check your connection and try again.",
+"No se puede conectar al servidor. Inténtalo de nuevo.",
+"Serveur de course injoignable. Réessaie.",
+"Rennserver nicht erreichbar. Versuche es erneut.",
+"Não foi possível conectar ao servidor. Tente de novo."
+],
+"net_lost": [
+"Connection lost",
+"Conexión perdida",
+"Connexion perdue",
+"Verbindung verloren",
+"Conexão perdida"
+],
+"enter_name": [
+"Type your name first",
+"Escribe tu nombre primero",
+"Écris ton nom d'abord",
+"Gib zuerst deinen Namen ein",
+"Digite seu nome primeiro"
+],
+"enter_code": [
+"Type the 4-letter room code",
+"Escribe el código de 4 letras",
+"Écris le code à 4 lettres",
+"Gib den 4-stelligen Code ein",
+"Digite o código de 4 letras"
+],
+"net.no_room": [
+"Room not found",
+"Sala no encontrada",
+"Salle introuvable",
+"Raum nicht gefunden",
+"Sala não encontrada"
+],
+"net.room_full": [
+"That room is full or already racing",
+"La sala está llena o ya corre",
+"Salle pleine ou course en cours",
+"Raum voll oder Rennen läuft",
+"Sala cheia ou já correndo"
 ]
 };

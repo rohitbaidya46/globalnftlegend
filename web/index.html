@@ -22,6 +22,7 @@
     .screen { position: absolute; inset: 0; padding: max(1.6rem, env(safe-area-inset-top)) max(2rem, env(safe-area-inset-right)) max(1.6rem, env(safe-area-inset-bottom)) max(2rem, env(safe-area-inset-left));
               display: flex; flex-direction: column; animation: fadein .18s ease-out; }
     .dim { background: rgba(8,12,18,.55); }
+    .screen.noanim { animation: none; }
     @keyframes fadein { from { opacity: 0 } to { opacity: 1 } }
     .outline { text-shadow: 0 .15rem 0 rgba(0,0,0,.35), 0 0 .25rem rgba(0,0,0,.5); }
     h1.title { margin: 0; text-align: center; font-size: 7.5rem; font-weight: 900; color: var(--gold); letter-spacing: .2rem;
@@ -82,6 +83,11 @@
     .ogrid { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 1rem; min-height: 0; }
     .ocard { background: var(--card); border-radius: 1.4rem; border: .35rem solid transparent; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: .6rem; min-height: 0; }
     .ocard.sel { border-color: var(--gold); }
+    .driver:has(.chars) { grid-template-columns: 26% minmax(0, 1fr); }
+    .ogrid.chars { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .8rem; }
+    .ogrid.chars .ocard { padding: .5rem; min-width: 0; }
+    .ogrid.chars .nm { font-size: 1.3rem; text-align: center; line-height: 1.15; }
+    .ogrid.chars .btn { font-size: 1.3rem; padding: .5rem .4rem; width: 100%; }
     .ocard img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; }
     .ocard.locked img { filter: brightness(.3); }
     .ocard .nm { font-weight: 800; font-size: 1.6rem; }
@@ -102,6 +108,26 @@
     .line b { color: var(--gold); }
     .line.total { font-size: 2.3rem; font-weight: 900; border-top: .15rem solid rgba(255,255,255,.15); padding-top: .4rem; }
     .credits { font-size: 1.2rem; opacity: .6; text-align: center; }
+    .lgrid { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(2, 1fr); gap: 1rem; margin: 1rem 0; min-height: 0; }
+    .lvl { flex-direction: column; gap: .2rem; font-size: 1.6rem; padding: .6rem; }
+    .lvl b { font-size: 3.4rem; line-height: 1; }
+    .tabs .btn { font-size: 1.6rem; padding: .6rem 1.2rem; }
+    .fld { display: flex; flex-direction: column; gap: .5rem; font-size: 1.8rem; font-weight: 700; }
+    .fld input, input.code { font: inherit; font-size: 2.4rem; font-weight: 800; padding: .7rem 1.2rem; border-radius: 1.2rem; border: .25rem solid var(--grey);
+                             background: #0F1720; color: #fff; outline: none; user-select: text; -webkit-user-select: text; }
+    .fld input:focus, input.code:focus { border-color: var(--gold); }
+    input.code { width: 11rem; text-align: center; text-transform: uppercase; letter-spacing: .3rem; }
+    .slots { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2rem; min-height: 0; }
+    .slot { background: var(--panel); border-radius: 1.6rem; border: .35rem solid transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; padding: 1rem; }
+    .slot.me { border-color: var(--gold); }
+    .slot.empty { opacity: .5; }
+    .slot img { width: 9rem; height: 9rem; }
+    .slot b { font-size: 2.2rem; text-align: center; } .slot small { font-size: 1.5rem; opacity: .8; }
+    .bigcode { color: var(--gold); letter-spacing: .4rem; }
+    .skins { display: flex; align-items: center; gap: .7rem; justify-content: center; font-size: 1.5rem; }
+    .sw { width: 4.4rem; height: 4.4rem; border-radius: 50%; border: .3rem solid rgba(255,255,255,.25); cursor: pointer; position: relative; padding: 0; }
+    .sw.on { border-color: var(--gold); box-shadow: 0 0 0 .2rem var(--gold); }
+    .sw small { position: absolute; left: 50%; bottom: -1.5rem; transform: translateX(-50%); font-size: 1.1rem; color: var(--gold); font-weight: 800; white-space: nowrap; }
     /* HUD */
     #hud .tl { position: absolute; left: max(1.6rem, env(safe-area-inset-left)); top: max(1.4rem, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: .8rem; pointer-events: none; }
     .fuel { background: rgba(0,0,0,.4); border-radius: 1.3rem; padding: .5rem 1rem .5rem .5rem; display: flex; align-items: center; gap: .8rem; width: 26rem; }
@@ -113,6 +139,8 @@
     #hud .dist { position: absolute; top: max(1rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
     #hud .dist b { display: block; font-size: 4.4rem; font-weight: 900; }
     #hud .dist span { color: var(--gold); font-size: 1.7rem; font-weight: 800; }
+    #hud .dist em { display: block; font-style: normal; font-size: 2rem; font-weight: 900; color: #fff; }
+    .countdown { display: none; position: absolute; top: 28%; left: 0; right: 0; text-align: center; font-size: 14rem; font-weight: 900; color: var(--gold); pointer-events: none; animation: pop .3s ease-out; }
     #pause { position: absolute; right: max(1.6rem, env(safe-area-inset-right)); top: max(1.4rem, env(safe-area-inset-top)); width: 6rem; height: 6rem; border-radius: 1.4rem;
              background: rgba(0,0,0,.45); border: 0; color: #fff; font-size: 2.8rem; font-weight: 900; }
     .pedal { position: absolute; bottom: max(2rem, env(safe-area-inset-bottom)); width: 17rem; height: 19rem; border-radius: 2.2rem; display: flex; flex-direction: column;
@@ -153,6 +181,8 @@
       .upg { padding: .5rem .8rem; }
       .vlist .btn { padding: .5rem 1rem; }
       .pedal { width: 15rem; height: 17rem; }
+      .slot img { width: 6rem; height: 6rem; }
+      .lvl b { font-size: 2.6rem; }
     }
   </style>
 </head>
@@ -169,6 +199,7 @@
   <script src="js/loc.js"></script>
   <script src="js/data.js"></script>
   <script src="js/core.js"></script>
+  <script src="js/terrain.js"></script>
   <script src="js/art.js"></script>
   <script src="js/world.js"></script>
   <script src="js/game.js"></script>

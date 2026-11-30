@@ -1,0 +1,5 @@
+# nginx / Apache servers: expose only the race server on 127.0.0.1 so the existing web server can proxy /ws to it.
+services:
+  race:
+    ports:
+      - "127.0.0.1:${RACE_PORT:-8092}:8080"

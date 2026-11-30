@@ -61,35 +61,35 @@
   function O(wl, amp, kind) { return { wl: wl, amp: amp, kind: kind || 'smooth' }; }
 
   window.RR_STAGES = [
-    { id: 'meadow', name: 'Clover Meadow', unlockCost: 0,
+    { id: 'meadow', bridgeChance: 0.5, name: 'Clover Meadow', unlockCost: 0,
       octaves: [O(60, 4), O(22, 1.5), O(8, 0.25)], flat: 20, diffPerKm: 0.45, maxDiff: 2.6, uphill: 0,
       feature: null, friction: 1.0, gravity: 1.0,
       sky: ['#6EC6FF', '#CFF1FF'], skyBody: 'sun', stars: false,
       ground: { surface: '#6CC24A', edge: '#3E8E2F', fill: '#8B5A3C', deep: '#5E3B26' }, hills: ['#A5DDB0', '#7CC583'],
       particles: 'dust', particleColor: '#B9895B', deco: 'trees', decoColor: '#4FA845', decoDensity: 0.25,
       fuel: [190, 100, 600], coinSpacing: 55, music: { root: 60, scale: 'majorPenta', tempo: 88, timbre: 'soft' } },
-    { id: 'desert', name: 'Amber Dunes', unlockCost: 1500,
+    { id: 'desert', bridgeChance: 0.35, name: 'Amber Dunes', unlockCost: 1500,
       octaves: [O(75, 5.5), O(28, 1.8), O(11, 0.3, 'ridged')], flat: 20, diffPerKm: 0.4, maxDiff: 2.4, uphill: 0,
       feature: null, friction: 0.55, gravity: 1.0,
       sky: ['#FFB35C', '#FFE7B0'], skyBody: 'sun', stars: false,
       ground: { surface: '#F2C46D', edge: '#D9A24E', fill: '#E0A458', deep: '#B5763A' }, hills: ['#F7D69A', '#EDBF77'],
       particles: 'sand', particleColor: '#E8C07D', deco: 'cacti', decoColor: '#5E9E4A', decoDensity: 0.12,
       fuel: [200, 105, 620], coinSpacing: 55, music: { root: 62, scale: 'minorPenta', tempo: 76, timbre: 'pluck' } },
-    { id: 'snowpeak', name: 'Frostcap Peak', unlockCost: 5000,
+    { id: 'snowpeak', bridgeChance: 0.4, name: 'Frostcap Peak', unlockCost: 5000,
       octaves: [O(50, 3.5), O(18, 1.4, 'ridged'), O(6, 0.2)], flat: 20, diffPerKm: 0.35, maxDiff: 2.0, uphill: 0.035,
       feature: null, friction: 0.3, gravity: 1.0,
       sky: ['#8FB8E8', '#EAF5FF'], skyBody: 'paleSun', stars: false,
       ground: { surface: '#FFFFFF', edge: '#BFD8EE', fill: '#8AA6C1', deep: '#5D7A96' }, hills: ['#D8E8F6', '#BCD5EC'],
       particles: 'snow', particleColor: '#FFFFFF', deco: 'pines', decoColor: '#2E6B4F', decoDensity: 0.2,
       fuel: [180, 90, 560], coinSpacing: 55, music: { root: 64, scale: 'major', tempo: 70, timbre: 'bell' } },
-    { id: 'canyon', name: 'Redrock Canyon', unlockCost: 12000,
+    { id: 'canyon', bridgeChance: 0.55, name: 'Redrock Canyon', unlockCost: 12000,
       octaves: [O(45, 4), O(16, 1.6, 'ridged'), O(6, 0.3)], flat: 20, diffPerKm: 0.35, maxDiff: 2.0, uphill: 0,
       feature: { kind: 'cliffs', spacing: 70, chance: 0.55, depth: [2.5, 6], width: 1.8 }, friction: 0.95, gravity: 1.0,
       sky: ['#F7A072', '#FFDCB8'], skyBody: 'sun', stars: false,
       ground: { surface: '#C8553D', edge: '#8F3B2A', fill: '#D97E4A', deep: '#A0522D' }, hills: ['#EBAA82', '#DB8E63'],
       particles: 'gravel', particleColor: '#B5653F', deco: 'rocks', decoColor: '#9C4A33', decoDensity: 0.15,
       fuel: [190, 95, 580], coinSpacing: 55, music: { root: 57, scale: 'dorian', tempo: 80, timbre: 'pluck' } },
-    { id: 'moonbase', name: 'Moon Base Selene', unlockCost: 25000,
+    { id: 'moonbase', bridgeChance: 0.3, name: 'Moon Base Selene', unlockCost: 25000,
       octaves: [O(55, 4), O(20, 1.2)], flat: 20, diffPerKm: 0.3, maxDiff: 1.8, uphill: 0,
       feature: { kind: 'craters', spacing: 45, chance: 0.6, depth: [1.2, 3.0], width: 6 }, friction: 0.8, gravity: 0.3,
       sky: ['#0B1033', '#2A2F5E'], skyBody: 'planet', stars: true,
@@ -105,5 +105,18 @@
     { id: 'racer', cost: 6000, style: 'striped', headwear: '#E63946', accent: '#FFFFFF', jacket: '#1F1F1F', scarf: '#FFFFFF' },
     { id: 'astro', cost: 12000, style: 'bubble', headwear: '#BFE7FF', accent: '#F28C28', jacket: '#E9EEF2', scarf: '#F28C28' },
     { id: 'golden', cost: 40000, style: 'golden', headwear: '#F5C542', accent: '#B8860B', jacket: '#7B4FD1', scarf: '#F5C542' },
+    // other original characters
+    { id: 'mira', character: true, cost: 2000, style: 'ponytail', skin: '#D9A07A', hair: '#4A2C1E', headwear: '#4A2C1E', accent: '#FF5A8A', jacket: '#E5484D', scarf: '#FFD23F' },
+    { id: 'kiko', character: true, cost: 4000, style: 'cap', skin: '#A86B45', hair: '#1F1F1F', headwear: '#2F80ED', accent: '#FFD23F', jacket: '#F5A623', scarf: '#2F80ED' },
+    { id: 'bolt', character: true, cost: 8000, style: 'robot', headwear: '#B9C3D1', accent: '#4FD1FF', jacket: '#8D95A3', scarf: '#4FD1FF' },
+    { id: 'zara', character: true, cost: 10000, style: 'puffs', skin: '#7A4A2E', hair: '#2B1A12', headwear: '#2B1A12', accent: '#4FD1A5', jacket: '#7B4FD1', scarf: '#4FD1A5' },
+  ];
+
+  // Vehicle colour skins: index 0 is the vehicle's own colours.
+  window.RR_SKINS = [
+    null,
+    { body: '#E5484D', accent: '#FFFFFF', cost: 750 },
+    { body: '#2F80ED', accent: '#FFD23F', cost: 1500 },
+    { body: '#2B2E33', accent: '#F28C28', cost: 3000 },
   ];
 })();

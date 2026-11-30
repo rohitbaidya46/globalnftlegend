@@ -1,4 +1,4 @@
-# Public mode: Caddy serves the WebGL build with automatic HTTPS (Let's Encrypt).
+# Public mode: Caddy serves the game with automatic HTTPS (Let's Encrypt) and proxies /ws to the race server.
 {
 	email {$ACME_EMAIL}
 }
@@ -8,9 +8,13 @@ www.{$DOMAIN} {
 }
 
 {$DOMAIN} {
-	root * /srv
-	encode zstd gzip
-	header /Build/* Cache-Control "public, max-age=3600"
-	header /index.html Cache-Control "no-cache"
-	file_server
+	handle /ws {
+		reverse_proxy race:8080
+	}
+	handle {
+		root * /srv
+		encode zstd gzip
+		header Cache-Control "no-cache"
+		file_server
+	}
 }

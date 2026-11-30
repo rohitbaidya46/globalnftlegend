@@ -6,62 +6,31 @@
   var CHUNK = 40, SPACING = 0.5, AHEAD = 2, BEHIND = 1;
 
   // ================================================================== terrain
-  function Terrain(world) { this.world = world; this.chunks = {}; this.stage = null; this.highest = -1e9; this.onChunk = null; }
-  Terrain.prototype.begin = function (stage, seed) {
+  function Terrain(world) { this.world = world; this.chunks = {}; this.stage = null; this.math = null; this.highest = -1e9; this.onChunk = null; }
+  Terrain.prototype.begin = function (stage, seed, opts) {
     this.clear();
     this.stage = stage; this.seed = seed;
-    var r = RR.rng(seed);
-    this.offs = stage.octaves.map(function () { return [100 + r() * 900, 100 + r() * 900]; });
+    this.math = new RR.TerrainMath(stage, seed, opts);
     this.highest = -1e9;
   };
   Terrain.prototype.clear = function () {
-    for (var k in this.chunks) if (this.chunks[k].body && this.world) this.world.destroyBody(this.chunks[k].body);
+    for (var k in this.chunks) this.destroyChunk(this.chunks[k]);
     this.chunks = {};
   };
-  Terrain.prototype.height = function (x) {
-    var s = this.stage;
-    if (!s) return 0;
-    if (x < -6) { var d = -6 - x; return this.core(-6) + d * 2.2 + d * d * 0.05; }
-    return this.core(x);
+  Terrain.prototype.destroyChunk = function (c) {
+    if (!this.world) return;
+    if (c.body) this.world.destroyBody(c.body);
+    if (c.deckBody) this.world.destroyBody(c.deckBody);
   };
-  Terrain.prototype.core = function (x) {
-    var s = this.stage, px = Math.max(0, x);
-    var blend = RR.smooth01((px - s.flat * 0.35) / Math.max(1, s.flat * 0.65));
-    var diff = Math.min(s.maxDiff, 1 + s.diffPerKm * px / 1000);
-    var h = 0;
-    for (var i = 0; i < s.octaves.length; i++) {
-      var o = s.octaves[i], n = RR.perlin(px / o.wl + this.offs[i][0], this.offs[i][1]);
-      var v = o.kind === 'ridged' ? (1 - Math.abs(2 * n - 1)) * 2 - 1 : (n - 0.5) * 2;
-      h += v * o.amp;
-    }
-    h *= diff;
-    h += this.feature(px, diff);
-    return h * blend + s.uphill * px;
-  };
-  Terrain.prototype.feature = function (x, diff) {
-    var f = this.stage.feature;
-    if (!f) return 0;
-    var cell = f.spacing, ci = Math.floor(x / cell);
-    if (ci < 1 || RR.hash01(ci, this.seed) > f.chance) return 0;
-    var local = x - ci * cell;
-    var depth = RR.lerp(f.depth[0], f.depth[1], RR.hash01(ci * 7 + 3, this.seed)) * Math.min(diff, 1.6);
-    if (f.kind === 'cliffs') {
-      var w = RR.clamp(f.width, 0.5, cell * 0.5);
-      if (local < cell - w) return depth * RR.smooth01(local / (cell - w));
-      return depth * (1 - RR.smooth01((local - (cell - w)) / w));
-    }
-    var rad = Math.min(f.width * (0.7 + 0.6 * RR.hash01(ci * 13 + 5, this.seed)), cell * 0.4);
-    var d = Math.abs(local - cell * 0.5), out = 0;
-    if (d < rad) out -= depth * 0.5 * (1 + Math.cos(Math.PI * d / rad));
-    var rd = (d - rad) / (rad * 0.3);
-    return out + depth * 0.3 * Math.exp(-rd * rd);
-  };
+  Terrain.prototype.height = function (x) { return this.math ? this.math.height(x) : 0; };
+  Terrain.prototype.surface = function (x) { return this.math ? this.math.surface(x) : 0; };
+  Terrain.prototype.bridgesBetween = function (a, b) { return this.math ? this.math.bridgesBetween(a, b) : []; };
   Terrain.prototype.update = function (focusX) {
     if (!this.stage) return;
     var c = Math.floor(focusX / CHUNK), min = c - BEHIND, max = c + AHEAD, k;
     for (k in this.chunks) {
       var idx = +k;
-      if (idx < min || idx > max) { if (this.chunks[k].body) this.world.destroyBody(this.chunks[k].body); delete this.chunks[k]; }
+      if (idx < min || idx > max) { this.destroyChunk(this.chunks[k]); delete this.chunks[k]; }
     }
     for (var i = min; i <= max; i++) if (!this.chunks[i]) this.build(i);
   };
@@ -80,12 +49,29 @@
       body.createFixture(shape, { friction: this.stage.friction });
       body.setUserData({ ground: true });
       chunk.body = body;
+      // bridge decks (sagging plank road over a ravine), clipped to this chunk
+      var self = this, bridges = this.math.bridgesBetween(x0, x0 + CHUNK);
+      if (bridges.length) {
+        var deck = this.world.createBody();
+        deck.setUserData({ ground: true, bridge: true });
+        bridges.forEach(function (b) {
+          var a = Math.max(b.a, x0), e = Math.min(b.b, x0 + CHUNK), dv = [];
+          for (var dx = a; dx < e; dx += 0.5) dv.push(Vec2(dx, self.math.deck(b, dx)));
+          dv.push(Vec2(e, self.math.deck(b, e)));
+          if (dv.length < 2) return;
+          var ds = pl.Chain(dv, false);
+          ds.setPrevVertex(Vec2(a - 0.5, a - 0.5 < b.a ? self.height(a - 0.5) : self.math.deck(b, a - 0.5)));
+          ds.setNextVertex(Vec2(e + 0.5, e + 0.5 > b.b ? self.height(e + 0.5) : self.math.deck(b, e + 0.5)));
+          deck.createFixture(ds, { friction: 0.9 });
+        });
+        chunk.deckBody = deck;
+      }
     }
     // decorations (deterministic per chunk)
     var s = this.stage, count = Math.round(s.decoDensity * CHUNK / 10);
     for (var k2 = 0; k2 < count && idx >= 0; k2++) {
       var lx = RR.hash01(idx * 131 + k2 * 7, this.seed) * CHUNK, wx = x0 + lx;
-      if (wx < 8) continue;
+      if (wx < 8 || this.math.bridgeAt(wx) || this.math.bridgeAt(wx + 1.5) || this.math.bridgeAt(wx - 1.5)) continue;
       var slope = Math.abs(this.height(wx + 0.5) - this.height(wx)) / 0.5;
       if (slope > 0.9) continue;
       var rv = RR.hash01(idx * 977 + k2 * 13, this.seed + 1), rs = RR.hash01(idx * 389 + k2 * 31, this.seed + 2);
@@ -97,7 +83,7 @@
 
   // ================================================================== vehicle
   function effective(v) {
-    var u = RR.Save.upgrades(v.id), up = v.up;
+    var u = RR.Save.upgrades(v.baseId || v.id), up = v.up;
     return {
       torque: v.torque * (1 + u.engine * up.engineTorque),
       wheelSpeed: v.wheelSpeed * (1 + u.engine * up.engineSpeed),
@@ -255,7 +241,7 @@
 
   Vehicle.prototype.resetAt = function (x, terrain) {
     var low = Math.min.apply(null, this.v.wheels.map(function (w) { return w.y - w.r; }));
-    var y = terrain.height(x) - low + 0.35;
+    var y = terrain.surface(x) - low + 0.35;
     this.body.setTransform(Vec2(x, y), 0);
     this.body.setLinearVelocity(Vec2(0, 0)); this.body.setAngularVelocity(0);
     for (var i = 0; i < this.wheels.length; i++) {

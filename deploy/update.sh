@@ -1,28 +1,17 @@
 #!/usr/bin/env bash
-# Updates the Ridge Rush web game to the latest version on GitHub.
+# Updates Ridge Rush (web game + online race server) to the latest version on GitHub.
 #   sudo bash /opt/globalnftlegend/deploy/update.sh
+# Re-runs the installer with your saved settings, so new parts (like the race server) are set up too.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ "$(id -u)" = 0 ] || { echo "Please run with sudo."; exit 1; }
 [ -f deploy/.env ] || { echo "Not installed yet. Run: sudo bash deploy/install.sh"; exit 1; }
-WEB_MODE="$(grep -E '^WEB_MODE=' deploy/.env | cut -d= -f2-)"
-SITE_DIR="$(grep -E '^SITE_DIR=' deploy/.env | cut -d= -f2- || true)"; SITE_DIR="${SITE_DIR:-web}"
-
 OLD="$(git rev-parse --short HEAD 2>/dev/null || echo copied)"
-if [ "${SKIP_PULL:-0}" = 1 ]; then
-  echo "▶ Using the files already on the server (SKIP_PULL=1)"
-else
+if [ "${SKIP_PULL:-0}" != 1 ]; then
   echo "▶ Downloading the latest version"
   git pull --ff-only
 fi
-[ -f "$SITE_DIR/index.html" ] || { echo "✘ $SITE_DIR/index.html is missing."; exit 1; }
-chmod -R a+rX "$SITE_DIR"
-
-if [ "$WEB_MODE" = caddy ] || [ "$WEB_MODE" = manual ]; then
-  echo "▶ Restarting the web server"
-  (cd deploy && docker compose pull -q && docker compose up -d --remove-orphans)
-  docker image prune -f >/dev/null
-fi
-# nginx / Apache serve the folder directly: nothing to restart.
-
+sed -i 's/\r$//' deploy/*.sh 2>/dev/null || true
+NONINTERACTIVE=1 SKIP_PULL=1 INSTALL_DIR="$(pwd)" bash deploy/install.sh
+docker image prune -f >/dev/null 2>&1 || true
 echo "✔ Updated $OLD → $(git rev-parse --short HEAD 2>/dev/null || echo copied)"

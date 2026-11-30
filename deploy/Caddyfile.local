@@ -1,9 +1,13 @@
 # Private mode: plain HTTP on a local port, for when another web server owns ports 80/443
-# and reverse-proxies to this one.
+# and reverse-proxies to this one (WebSocket upgrades included).
 :80 {
-	root * /srv
-	encode zstd gzip
-	header /Build/* Cache-Control "public, max-age=3600"
-	header /index.html Cache-Control "no-cache"
-	file_server
+	handle /ws {
+		reverse_proxy race:8080
+	}
+	handle {
+		root * /srv
+		encode zstd gzip
+		header Cache-Control "no-cache"
+		file_server
+	}
 }

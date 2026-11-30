@@ -105,6 +105,7 @@ RidgeRush/
 │  ├─ Prefabs/ Art/ Audio/   (see the READMEs inside: content is built in code; override slots exist)
 ├─ Tools/tuning_sim.py   Box2D tuning sandbox (outside Unity)
 ├─ web/                 HTML5 browser version (no build step): index.html + js/
+├─ server/              online race server (Node.js): lobbies, synced start, position relay, bots
 ├─ deploy/              VPS installer + updater (Caddy / nginx / Apache)
 ├─ Packages/manifest.json
 └─ ProjectSettings/ProjectVersion.txt
@@ -151,17 +152,28 @@ from `DefaultContent.cs`.
 
 `web/` holds a complete **HTML5 version** of Ridge Rush that needs no Unity build. It's plain
 JavaScript with [planck.js](https://github.com/piqnt/planck.js) (Box2D, MIT licence) for physics, the same
-tuning, stages, vehicles, upgrades, tricks, outfits and 5 languages as the Unity project, and Web Audio
+tuning, stages, vehicles, upgrades, tricks and 5 languages as the Unity project, and Web Audio
 for the engine, sound effects and generative music. Progress is saved in the player's browser.
-On the web there are no ads or store: Continue and x2 Coins are free, once per run.
+The currency is **NLT Points**. On the web there are no ads or store: Continue and x2 are free, once per run.
 
-Try it locally:
+What the web version adds:
+- **Levels:** 10 per stage, each with a finish line, getting longer, harder and better paid.
+- **Characters:** Pip (6 outfits) plus Mira, Kiko, Bolt the robot and Zara.
+- **Vehicle colours:** 3 extra skins for every vehicle.
+- **Bridges:** wooden rope bridges over ravines (metal ones on the Moon).
+- **Online racing:** enter a name, then **Quick Race** (computer racers fill the empty places) or a
+  **private room** with a 4-letter code. Up to 4 players race to 1,000 m on the same track, with
+  checkpoints, live positions and names above every car. Rewards are 300 / 200 / 120 / 80 NLT by rank.
+  The race server lives in `server/` (Node.js + `ws`) and shares the track maths in `web/js/terrain.js`.
+
+Try it locally, including online racing:
 
 ```bash
-cd web && python3 -m http.server 8000
+cd server && npm install && cd .. && STATIC=1 node server/server.js
 ```
 
-Then open http://localhost:8000. Controls are the on-screen pedals, or the arrow keys / A-D, and P or Esc to pause.
+Then open http://localhost:8080 in two browser windows. Controls are the on-screen pedals, or the arrow
+keys / A-D, and P or Esc to pause.
 
 **Deploy to a VPS** (Ubuntu 22.04/24.04 or Debian 12), logged in as root. First point a DNS **A record**
 for your domain at the VPS IP. Then run this, adding `YOUR_TOKEN@` before `github.com` with a read-only
@@ -171,7 +183,8 @@ GitHub token if the repository is private:
 git clone https://github.com/rohitbaidya46/globalnftlegend.git /opt/globalnftlegend && bash /opt/globalnftlegend/deploy/install.sh
 ```
 
-It asks for the domain and an email address, then:
+It asks for the domain and an email address, then builds the game and the online race server
+(Docker), and:
 - **Ports 80/443 free:** installs Caddy (Docker) with automatic HTTPS, plus a firewall (SSH/HTTP/HTTPS).
 - **nginx or Apache already running:** adds the game as an extra site. Other sites are untouched, and
   the config is validated and rolled back on any error. A free Let's Encrypt certificate is added.

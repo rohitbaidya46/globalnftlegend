@@ -1,0 +1,10 @@
+{
+  "name": "ridgerush-race-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ridge Rush online race server (lobbies, synced start, position relay, bots).",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "dev": "STATIC=1 node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "8.18.0" }
+}

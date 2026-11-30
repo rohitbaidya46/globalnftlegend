@@ -76,7 +76,7 @@
       version: 1, coins: 0, totalCoinsEarned: 0,
       unlockedVehicles: ['jeep'], unlockedStages: ['meadow'], unlockedOutfits: ['classic'],
       selectedVehicle: 'jeep', selectedStage: 'meadow', selectedOutfit: 'classic',
-      upgrades: {}, records: {},
+      upgrades: {}, records: {}, skins: {}, levels: {}, playerName: '',
       settings: { sound: true, music: true, vibration: true, language: -1 },
       totalRuns: 0, totalDistance: 0, totalFlips: 0, lastModified: 0
     };
@@ -119,11 +119,26 @@
       if (!u) u = this.data.upgrades[vid] = { engine: 0, suspension: 0, tires: 0, fuelTank: 0 };
       return u;
     },
+    skin: function (vid) {
+      var k = this.data.skins[vid];
+      if (!k) k = this.data.skins[vid] = { owned: [0], sel: 0 };
+      return k;
+    },
     best: function (sid) { return this.data.records[sid] || 0; },
     submit: function (sid, dist) {
       if (dist > (this.data.records[sid] || 0)) { this.data.records[sid] = dist; return true; }
       return false;
     }
+  };
+
+  // A vehicle definition recoloured with one of the RR_SKINS (index 0 = original colours).
+  RR.skinned = function (v, idx) {
+    var k = window.RR_SKINS && window.RR_SKINS[idx];
+    if (!k) return v;
+    var c = {};
+    for (var key in v) c[key] = v[key];
+    c.id = v.id + '_s' + idx; c.baseId = v.id; c.body = k.body; c.accent = k.accent;
+    return c;
   };
 
   // ------------------------------------------------------------------ localisation
@@ -175,6 +190,11 @@
       this.master = this.ctx.createGain(); this.master.connect(this.ctx.destination);
       this.sfx = this.ctx.createGain(); this.sfx.connect(this.master);
       this.music = this.ctx.createGain(); this.music.connect(this.master);
+      // soft echo on the music bus
+      this.mbus = this.ctx.createGain(); this.mbus.connect(this.music);
+      var delay = this.ctx.createDelay(1.0), fb = this.ctx.createGain(), wet = this.ctx.createGain(), tone = this.ctx.createBiquadFilter();
+      delay.delayTime.value = 0.36; fb.gain.value = 0.28; wet.gain.value = 0.22; tone.type = 'lowpass'; tone.frequency.value = 2600;
+      this.mbus.connect(delay); delay.connect(tone); tone.connect(fb); fb.connect(delay); tone.connect(wet); wet.connect(this.music);
       var len = this.ctx.sampleRate, buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0);
       for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       this.noiseBuf = buf;
@@ -333,8 +353,33 @@
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(vol, t + attack);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(this.music);
+      o.connect(g); g.connect(this.mbus || this.music);
       o.start(t); o.stop(t + dur + 0.05);
+    },
+    pad: function (freq, t, dur, vol) {
+      var c = this.ctx;
+      [-5, 5].forEach(function (cents) {
+        var o = c.createOscillator(), g = c.createGain();
+        o.type = 'triangle'; o.frequency.value = freq; o.detune.value = cents;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + dur * 0.25);
+        g.gain.setValueAtTime(vol, t + dur * 0.7);
+        g.gain.linearRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(A.mbus || A.music);
+        o.start(t); o.stop(t + dur + 0.05);
+      });
+    },
+    kick: function (t, vol) {
+      var c = this.ctx, o = c.createOscillator(), g = c.createGain();
+      o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(g); g.connect(this.music); o.start(t); o.stop(t + 0.3);
+    },
+    hat: function (t, vol) {
+      var c = this.ctx, s2 = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      s2.buffer = this.noiseBuf; f.type = 'highpass'; f.frequency.value = 7000;
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      s2.connect(f); f.connect(g); g.connect(this.music); s2.start(t, Math.random() * 0.5); s2.stop(t + 0.06);
     },
     schedule: function () {
       if (!this.ctx || !this.mus) return;
@@ -344,7 +389,13 @@
         var chord = M.prog[bar % M.prog.length], sl = M.stepLen;
         var r = function (salt) { return RR.hash01(step * 31 + salt, M.seed); };
         if (inBar === 0) {
-          for (var k = 0; k < 3; k++) this.voice(this.note(chord + k * 2, 0), t, sl * 8, 'sine', M.timbre === 'pad' ? 0.06 : 0.04, sl * 1.2);
+          for (var k = 0; k < 3; k++) this.pad(this.note(chord + k * 2, 0), t, sl * 8, M.timbre === 'pad' ? 0.035 : 0.022);
+        }
+        // light groove (no drums on the Moon)
+        if (M.timbre !== 'pad' && step >= 16) {
+          if (inBar === 0 || inBar === 4) this.kick(t, 0.22);
+          if (inBar % 2 === 1) this.hat(t, 0.035);
+          if (inBar === 6 && r(5) < 0.5) this.kick(t, 0.12);
         }
         if (inBar === 0 || inBar === 4 || (inBar === 6 && r(1) < 0.4))
           this.voice(this.note(chord + (inBar === 6 ? 4 : 0), -2), t, sl * 3, 'sine', 0.12, 0.01);

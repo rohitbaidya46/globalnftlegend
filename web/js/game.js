@@ -49,35 +49,41 @@
     G.terrain = new W.Terrain(null);
     G.terrain.begin(stage, 424242);
     G.terrain.onChunk = null;
-    G.cam.attract = true; G.cam.x = 0; G.cam.y = G.terrain.height(0) + 3; G.cam.size = 7.5;
+    G.cam.attract = true; G.cam.x = 0; G.cam.y = G.terrain.surface(0) + 3; G.cam.size = 7.5;
     G.pickups = []; G.signs = []; G.flag = null; G.parts.list.length = 0;
     RR.Audio.playMusic(stage);
   }
 
   // ================================================================== run
-  function startRun() {
-    var stage = byId(STG, D().selectedStage); if (!stageUnlocked(stage)) stage = STG[0];
-    var vdef = byId(VEH, D().selectedVehicle); if (!vehUnlocked(vdef)) vdef = VEH[0];
+  // opts: { mode: 'endless'|'level'|'race', stage, seed, level, finish, diffBoost, fuelMul, reward }
+  function startRun(opts) {
+    opts = opts || {};
+    G.lastOpts = opts;
+    var stage = opts.stage || byId(STG, D().selectedStage); if (!opts.stage && !stageUnlocked(stage)) stage = STG[0];
+    var base = byId(VEH, D().selectedVehicle); if (!vehUnlocked(base)) base = VEH[0];
+    var vdef = RR.skinned(base, RR.Save.skin(base.id).sel);
     var outfit = byId(OUT, D().selectedOutfit);
     cleanupRun();
     G.stage = stage; G.timeScale = 1; G.acc = 0; G.flipTimer = 0;
     G.world = new pl.World({ gravity: pl.Vec2(0, -9.81 * stage.gravity) });
     G.terrain = new W.Terrain(G.world);
-    var seed = (Math.random() * 2147483647) | 0;
-    G.terrain.begin(stage, seed);
+    var seed = opts.seed !== undefined ? opts.seed : (Math.random() * 2147483647) | 0;
+    G.terrain.begin(stage, seed, { diffBoost: opts.diffBoost || 0 });
     G.s = {
       stage: stage, vdef: vdef, seed: seed, startX: 0, dist: 0, best: RR.Save.best(stage.id), bestAfter: 0,
       coins: 0, bonus: 0, committed: 0, distCommitted: 0, continued: false, doubled: false, doubledAmount: 0,
       newBest: false, passedBest: false, flips: 0, nextMilestone: 1, reason: null,
-      rng: RR.rng(seed ^ 0x5f3759df), nextCoin: 24, nextFuel: Math.max(90, stage.fuel[0] * 0.75), lastFuel: -1000, nextSign: 1
+      rng: RR.rng(seed ^ 0x5f3759df), nextCoin: 24, nextFuel: Math.max(90, stage.fuel[0] * 0.75), lastFuel: -1000, nextSign: 1,
+      mode: opts.mode || 'endless', level: opts.level || 0, finish: opts.finish || 0, fuelMul: opts.fuelMul || 1,
+      reward: opts.reward || 0, finished: false, t: 0
     };
     G.pickups = []; G.signs = []; G.parts.list.length = 0;
-    G.flag = G.s.best > 20 ? { x: G.s.best, y: 0 } : null;
+    G.flag = G.s.mode === 'endless' && G.s.best > 20 ? { x: G.s.best, y: 0 } : null;
     G.terrain.onChunk = onChunk;
     G.terrain.update(0);
-    if (G.flag) G.flag.y = G.terrain.height(G.flag.x) - 0.1;
+    if (G.flag) G.flag.y = G.terrain.surface(G.flag.x) - 0.1;
     var low = Math.min.apply(null, vdef.wheels.map(function (w) { return w.y - w.r; }));
-    var sy = G.terrain.height(0) - low + 0.25;
+    var sy = G.terrain.surface(0) - low + 0.25;
     G.veh = new W.Vehicle(G.world, vdef, outfit, 0, sy);
     G.dust = vdef.wheels.map(function () { return 0; });
     G.cam.attract = false; G.cam.x = 3.2; G.cam.y = sy + 1.4; G.cam.size = 6.5; G.cam.look = 0;
@@ -99,13 +105,13 @@
     input.gasPtr = {}; input.brakePtr = {};
   }
 
-  function fuelSpacing(x) { var f = G.s.stage.fuel; return Math.min(f[2], f[0] + f[1] * x / 1000); }
+  function fuelSpacing(x) { var f = G.s.stage.fuel; return Math.min(f[2] * G.s.fuelMul, (f[0] + f[1] * x / 1000) * G.s.fuelMul); }
   function onChunk(from, to) {
     var s = G.s;
     if (!s || to <= 0) return;
     while (s.nextFuel < to) {
       s.lastFuel = s.nextFuel;
-      G.pickups.push({ kind: 'fuel', x: s.nextFuel, y: G.terrain.height(s.nextFuel) + 0.95, ph: s.rng() * 6 });
+      G.pickups.push({ kind: 'fuel', x: s.nextFuel, y: G.terrain.surface(s.nextFuel) + 0.95, ph: s.rng() * 6 });
       s.nextFuel += fuelSpacing(s.nextFuel) * RR.lerp(0.9, 1.1, s.rng());
     }
     while (s.nextCoin < to) {
@@ -116,14 +122,14 @@
         var arc = s.rng() < 0.3, value = [5, 25, 100][tier];
         for (var i = 0; i < count; i++) {
           var cx = x + i * 0.9, lift = 1 + (arc ? Math.sin(i / (count - 1) * Math.PI) * 1.4 : 0);
-          G.pickups.push({ kind: 'coin', tier: tier, value: value, x: cx, y: G.terrain.height(cx) + lift, ph: i * 0.25 });
+          G.pickups.push({ kind: 'coin', tier: tier, value: value, x: cx, y: G.terrain.surface(cx) + lift, ph: i * 0.25 });
         }
       }
       s.nextCoin += s.stage.coinSpacing * RR.lerp(0.7, 1.4, s.rng());
     }
     while (s.nextSign * 100 < to) {
       var sx = s.nextSign * 100;
-      G.signs.push({ x: sx, y: G.terrain.height(sx) - 0.1, label: (s.nextSign * 100) + ' m' });
+      G.signs.push({ x: sx, y: G.terrain.surface(sx) - 0.1, label: (s.nextSign * 100) + ' m' });
       s.nextSign++;
     }
   }
@@ -217,8 +223,20 @@
     G.timeScale = 0.35;
     G.crashTimer = setTimeout(function () {
       G.timeScale = 1;
-      G.crashTimer = setTimeout(function () { G.crashTimer = null; endRun('driver_down'); }, 300);
+      G.crashTimer = setTimeout(function () {
+        G.crashTimer = null;
+        if (G.s && G.s.mode === 'race') respawn(); else endRun('driver_down');
+      }, 300);
     }, 900);
+  }
+
+  // Online race: a crash costs time, not the race.
+  function respawn() {
+    var v = G.veh;
+    if (!v || !G.s) return;
+    v.resetAt(Math.max(0, v.body.getPosition().x - 2), G.terrain);
+    G.state = 'playing'; G.flipTimer = 0;
+    toast(T('respawn'), '#F5A623');
   }
 
   function checkEnd(dt) {
@@ -227,7 +245,10 @@
       var stopped = v.speed() < 0.4 && v.grounded > 0;
       if ((stopped && v.timeEmpty > 1.2) || v.timeEmpty > 8) { endRun('out_of_fuel'); return; }
     }
-    if (v.tilt() > 110 && v.speed() < 1.2) { G.flipTimer += dt; if (G.flipTimer > 2.5) endRun('flipped'); }
+    if (v.tilt() > 110 && v.speed() < 1.2) {
+      G.flipTimer += dt;
+      if (G.flipTimer > 2.5) { if (G.s.mode === 'race') respawn(); else endRun('flipped'); }
+    }
     else G.flipTimer = 0;
   }
 
@@ -237,7 +258,7 @@
     var pending = s.coins + s.bonus - s.committed;
     if (pending > 0) addCoins(pending);
     s.committed = s.coins + s.bonus;
-    if (RR.Save.submit(s.stage.id, Math.floor(s.dist))) s.newBest = true;
+    if (s.mode === 'endless' && RR.Save.submit(s.stage.id, Math.floor(s.dist))) s.newBest = true;
     s.bestAfter = Math.max(s.best, s.dist);
     D().totalDistance += Math.max(0, s.dist - s.distCommitted); s.distCommitted = s.dist;
     D().totalFlips += s.flips; s.flips = 0;
@@ -246,6 +267,7 @@
 
   function endRun(reason) {
     if (!G.s || G.state === 'over') return;
+    if (G.s.mode === 'race') { Net.dnf(reason); return; }
     G.s.reason = reason;
     G.state = 'over';
     G.timeScale = 1;
@@ -279,6 +301,7 @@
   }
 
   function pause() {
+    if (G.s && G.s.mode === 'race') { if (G.state !== 'over') showOverlay('racePause'); return; }
     if (G.state !== 'playing') return;
     G.state = 'paused';
     input.gasPtr = {}; input.brakePtr = {};
@@ -286,8 +309,9 @@
     showOverlay('pause');
   }
   function resume() { if (G.state !== 'paused') return; G.state = 'playing'; hideOverlay(); }
-  function restart() { if (G.state === 'playing' || G.state === 'paused' || G.state === 'crashing') finalize(); startRun(); }
+  function restart() { if (G.state === 'playing' || G.state === 'paused' || G.state === 'crashing') finalize(); startRun(G.lastOpts); }
   function leaveRun(screen) {
+    if (G.s && G.s.mode === 'race') Net.leave();
     if (G.state === 'playing' || G.state === 'paused' || G.state === 'crashing') finalize();
     var st = G.s ? G.s.stage : G.stage;
     cleanupRun();
@@ -312,11 +336,14 @@
       G.pickups = G.pickups.filter(function (p) { return p.x > left; });
       G.signs = G.signs.filter(function (p) { return p.x > left; });
       if (x - G.s.startX > G.s.dist) G.s.dist = x - G.s.startX;
+      if (G.state === 'playing' || G.state === 'crashing') G.s.t += dt;
+      if (G.state === 'playing' && G.s.finish && G.s.dist >= G.s.finish && !G.s.finished) reachFinish();
       if (G.state === 'playing') { milestones(); checkEnd(dt); }
       RR.Audio.updateEngine(G.veh.rpm, G.veh.throttle, G.state !== 'over' && G.veh.fuel > 0 && !G.veh.crashed);
     } else if (G.state === 'menu') {
       G.terrain.update(G.cam.x);
     }
+    Net.tick();
     G.parts.update(dt * G.timeScale, G.stage.gravity);
     updateCamera(dt);
     render(ts / 1000);
@@ -324,8 +351,38 @@
     requestAnimationFrame(frame);
   }
 
+  function reachFinish() {
+    var s = G.s, v = G.veh;
+    s.finished = true;
+    var p = v.body.getPosition();
+    for (var i = 0; i < 40; i++) {
+      var a = Math.random() * Math.PI, sp = 3 + Math.random() * 4;
+      G.parts.emit(p.x, p.y + 1, Math.cos(a) * sp, Math.sin(a) * sp, 0.15 + Math.random() * 0.15, 1 + Math.random(), ['#FFD23F', '#E5484D', '#4CC264', '#3D8BFD', '#FFFFFF'][i % 5], 0.6, false);
+    }
+    RR.Audio.play('purchase'); RR.vibrate([40, 30, 40]);
+    if (s.mode === 'race') { Net.finished(s.t); return; }
+    // level complete
+    G.state = 'over';
+    v.input = false; v.draining = false;
+    input.gasPtr = {}; input.brakePtr = {};
+    var lv = D().levels[s.stage.id] || 0;
+    s.firstClear = s.level > lv;
+    if (s.firstClear) D().levels[s.stage.id] = s.level;
+    s.rewardGiven = s.firstClear ? s.reward : Math.round(s.reward / 4);
+    addCoins(s.rewardGiven);
+    finalize();
+    RR.Audio.stopEngine();
+    setTimeout(function () { if (G.s === s) showOverlay('levelDone'); }, 700);
+  }
+
   function milestones() {
     var s = G.s;
+    if (s.mode === 'race') {
+      if (s.dist >= s.nextMilestone * 250 && s.nextMilestone < 4) {
+        toast(T('checkpoint', s.nextMilestone * 250) + '  #' + Net.myRank(), '#FFD23F'); RR.Audio.play('bonus', 0.6); s.nextMilestone++;
+      }
+      return;
+    }
     if (s.dist >= s.nextMilestone * 100) { toast((s.nextMilestone * 100) + ' m', '#FFFFFF'); s.nextMilestone++; }
     if (!s.passedBest && s.best > 20 && s.dist > s.best) {
       s.passedBest = true; toast(T('passed_best'), '#FFD23F'); RR.Audio.play('bonus'); RR.vibrate(40);
@@ -337,7 +394,7 @@
     var minSize = aspect < 1.2 ? 9 : 6.5, maxSize = minSize + 4;
     if (c.attract || !G.veh) {
       c.x += 3 * dt;
-      var h = (G.terrain.height(c.x - 6) + G.terrain.height(c.x) + G.terrain.height(c.x + 6)) / 3;
+      var h = (G.terrain.surface(c.x - 6) + G.terrain.surface(c.x) + G.terrain.surface(c.x + 6)) / 3;
       c.y = RR.smoothDamp(c.y, h + 3, c.st, 'vy', 0.8, dt);
       c.size = RR.smoothDamp(c.size, minSize + 1, c.st, 'vs', 0.6, dt);
     } else {
@@ -397,6 +454,8 @@
       gg.addColorStop(0, st.ground.fill); gg.addColorStop(1, st.ground.deep);
       g.fillStyle = gg; g.fill(path); g.restore();
     }
+    drawBridges(st, x0, x1);
+    if (G.s && G.s.finish) drawFinish(G.s.finish);
     // markers
     G.signs.forEach(function (s) {
       if (s.x < x0 || s.x > x1) return;
@@ -413,10 +472,71 @@
       if (p.kind === 'coin') RR.drawSprite(g, Art.coin(p.tier), p.x, p.y + Math.sin(t * 3 + p.ph) * 0.05, 0, Math.max(0.2, Math.abs(Math.cos(t * 2.6 + p.ph))), 1);
       else RR.drawSprite(g, Art.fuelCan(), p.x, p.y + Math.sin(t * 2.2 + p.ph) * 0.12, Math.sin(t * 1.7 + p.ph) * 8 * DEG);
     });
-    // vehicle
+    // other racers (online), then you
+    if (G.s && G.s.mode === 'race') Net.drawGhosts(g, x0, x1, t);
     if (G.veh) drawVehicle(G.veh);
+    if (G.veh && G.s && G.s.mode === 'race') {
+      var vp = G.veh.body.getPosition();
+      nameTag(Net.myName(), vp.x, vp.y + 2.1, '#FFD23F');
+    }
     G.parts.draw(g);
   }
+
+  function drawBridges(st, x0, x1) {
+    var metal = st.id === 'moonbase';
+    var plank = metal ? '#AEB6C4' : '#B07A4F', plankDark = metal ? '#6B7380' : '#6E4428', rope = metal ? '#8D95A3' : '#D9C59A';
+    G.terrain.bridgesBetween(x0, x1).forEach(function (b) {
+      var m = G.terrain.math;
+      // posts at both ends
+      [b.a, b.b].forEach(function (px) {
+        var py = m.deck(b, px);
+        g.fillStyle = plankDark; g.fillRect(px - 0.12, py - 1.6, 0.24, 2.7);
+        g.fillStyle = plank; g.fillRect(px - 0.08, py - 1.6, 0.16, 2.65);
+      });
+      // rope / rail (sags a bit more than the deck)
+      g.strokeStyle = rope; g.lineWidth = 0.07; g.beginPath();
+      for (var x = b.a; x <= b.b + 0.01; x += 0.5) {
+        var t = (x - b.a) / b.span, y = RR.lerp(b.ya, b.yb, t) + 1.0 - (b.sag + 0.35) * Math.sin(Math.PI * t);
+        if (x === b.a) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+      // planks
+      for (var px2 = b.a; px2 < b.b; px2 += 0.5) {
+        var y1 = m.deck(b, px2), y2 = m.deck(b, Math.min(b.b, px2 + 0.5));
+        g.save(); g.translate(px2 + 0.25, (y1 + y2) / 2); g.rotate(Math.atan2(y2 - y1, 0.5));
+        g.fillStyle = plankDark; g.fillRect(-0.26, -0.22, 0.52, 0.24);
+        g.fillStyle = plank; g.fillRect(-0.22, -0.18, 0.44, 0.17);
+        g.restore();
+        // hanger ropes from rail to deck
+        if (!metal && Math.round((px2 - b.a) / 0.5) % 3 === 0) {
+          var t2 = (px2 - b.a) / b.span;
+          g.strokeStyle = rope; g.lineWidth = 0.04; g.beginPath();
+          g.moveTo(px2, y1); g.lineTo(px2, RR.lerp(b.ya, b.yb, t2) + 1.0 - (b.sag + 0.35) * Math.sin(Math.PI * t2)); g.stroke();
+        }
+      }
+    });
+  }
+
+  function drawFinish(fx) {
+    var y = G.terrain.surface(fx), h = 4.2, w = 0.5;
+    g.fillStyle = '#212935'; g.fillRect(fx - 0.15, y - 0.2, 0.3, h + 0.2); g.fillRect(fx + 3.85, y - 0.2, 0.3, h + 0.2);
+    g.fillStyle = '#FFFFFF'; g.fillRect(fx - 0.1, y - 0.2, 0.2, h + 0.15); g.fillRect(fx + 3.9, y - 0.2, 0.2, h + 0.15);
+    for (var i = 0; i < 8; i++) for (var j = 0; j < 2; j++) {
+      g.fillStyle = (i + j) % 2 ? '#212935' : '#FFFFFF';
+      g.fillRect(fx + i * w, y + h - (j + 1) * w, w, w);
+    }
+    W.worldText(g, T('finish'), fx + 2, y + h + 0.45, 0.5, '#FFD23F');
+  }
+
+  function nameTag(name, x, y, color) {
+    g.save(); g.translate(x, y); g.scale(1 / 40 * 0.42, -1 / 40 * 0.42);
+    g.font = '800 40px system-ui, -apple-system, Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    var w = g.measureText(name).width + 24;
+    g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.roundRect ? g.roundRect(-w / 2, -26, w, 52, 18) : g.rect(-w / 2, -26, w, 52); g.fill();
+    g.fillStyle = color; g.fillText(name, 0, 2);
+    g.restore();
+  }
+  RR.nameTag = nameTag;
 
   function drawVehicle(v) {
     var b = v.body, p = b.getPosition(), a = b.getAngle(), d = v.v, o = v.o;
@@ -477,9 +597,11 @@
 
   // ================================================================== screens
   function showScreen(name) {
+    var same = name === current;
     current = name;
     if (!name) { ui.innerHTML = ''; return; }
     ui.innerHTML = SCREENS[name]();
+    if (same && ui.firstChild && ui.firstChild.classList) ui.firstChild.classList.add('noanim'); // refresh, not a new screen
   }
   function refresh() { if (current) showScreen(current); if (ov.dataset.name) showOverlay(ov.dataset.name); }
 
@@ -490,12 +612,14 @@
         '<div class="topbar"><span></span>' + coinBadge() + '</div>' +
         '<div class="center">' +
         '<h1 class="title">RIDGE RUSH</h1><p class="tag outline">' + esc(T('tagline')) + '</p>' +
-        '<button class="btn big green" data-a="play">▶ ' + esc(T('play')) + '</button>' +
+        '<div class="row"><button class="btn big green" data-a="play">▶ ' + esc(T('play')) + '</button></div>' +
+        '<div class="row"><button class="btn orange" style="font-size:2.6rem" data-a="levels">🏁 ' + esc(T('levels')) + '</button>' +
+        '<button class="btn red" style="font-size:2.6rem" data-a="online">🌐 ' + esc(T('race_online')) + '</button></div>' +
         '<p class="summary outline">' + esc(stageName(st)) + '  •  ' + esc(v.name) + (best > 0 ? '  •  ' + esc(T('best_m', RR.fmt(best))) : '') + '</p>' +
         '</div>' +
         '<div class="row">' +
         '<button class="btn blue" data-a="garage">🚙 ' + esc(T('choose_vehicle')) + '</button>' +
-        '<button class="btn purple" data-a="driver">⭐ ' + esc(T('driver')) + '</button>' +
+        '<button class="btn purple" data-a="driver">⭐ ' + esc(T('characters')) + '</button>' +
         '<button class="btn grey" data-a="settings">⚙ ' + esc(T('settings')) + '</button>' +
         '</div></div>';
     },
@@ -546,8 +670,9 @@
         '<div class="topbar"><button class="btn grey" data-a="back" data-to="stages">◀ ' + esc(T('back')) + '</button>' + coinBadge() + '</div>' +
         '<h2 class="header outline">' + esc(T('choose_vehicle')) + '</h2>' +
         '<div class="garage"><div class="vlist">' + list + '</div>' +
-        '<div class="panel"><div class="preview"><img alt="" src="' + Art.vehiclePreview(sel, outfit, 90, !un) + '"></div>' +
-        '<div class="vname">' + esc(sel.name) + '</div><div class="vdesc">' + esc(RR.Loc.or('veh.' + sel.id + '.desc', '')) + '</div>' + statsH + '</div>' +
+        '<div class="panel"><div class="preview"><img alt="" src="' + Art.vehiclePreview(RR.skinned(sel, RR.Save.skin(sel.id).sel), outfit, 90, !un) + '"></div>' +
+        '<div class="vname">' + esc(sel.name) + '</div><div class="vdesc">' + esc(RR.Loc.or('veh.' + sel.id + '.desc', '')) + '</div>' +
+        (un ? skinRow(sel) : '') + statsH + '</div>' +
         '<div class="panel">' + right + '<div style="flex:1"></div><button class="btn green" style="font-size:2.6rem" data-a="drive"' + (un && stageUnlocked(stage) ? '' : ' disabled') + '>▶ ' + esc(T('drive')) + '</button></div>' +
         '</div></div>';
     },
@@ -555,21 +680,131 @@
       var cur = byId(OUT, D().selectedOutfit), cards = '';
       OUT.forEach(function (o) {
         var un = outfitUnlocked(o), wearing = o.id === cur.id;
-        cards += '<div class="ocard' + (wearing ? ' sel' : '') + (un ? '' : ' locked') + '"><img alt="" src="' + Art.headPreview(o, 220) + '"><div class="nm">' + esc(T('outfit.' + o.id)) + '</div>' +
+        cards += '<div class="ocard' + (wearing ? ' sel' : '') + (un ? '' : ' locked') + '"><img alt="" src="' + Art.headPreview(o, 220) + '"><div class="nm">' + esc(charName(o)) + '</div>' +
           (wearing ? '<button class="btn grey" disabled>✔ ' + esc(T('equipped')) + '</button>'
             : un ? '<button class="btn blue" data-a="wear" data-id="' + o.id + '">' + esc(T('equip')) + '</button>'
               : '<button class="btn orange" data-a="buyoutfit" data-id="' + o.id + '"' + (D().coins >= o.cost ? '' : ' disabled') + '>🔒 ' + RR.fmt(o.cost) + '</button>') + '</div>';
       });
       return '<div class="screen dim">' +
         '<div class="topbar"><button class="btn grey" data-a="back" data-to="menu">◀ ' + esc(T('back')) + '</button>' + coinBadge() + '</div>' +
-        '<h2 class="header outline">' + esc(T('driver_title')) + '</h2>' +
+        '<h2 class="header outline">' + esc(T('characters')) + '</h2>' +
         '<div class="driver"><div class="panel"><div class="bighead"><img alt="" src="' + Art.headPreview(cur, 360) + '"></div>' +
-        '<div class="vname" style="color:var(--gold)">Pip — ' + esc(T('outfit.' + cur.id)) + '</div><div class="vdesc">' + esc(T('driver_bio')) + '</div></div>' +
-        '<div class="ogrid">' + cards + '</div></div></div>';
+        '<div class="vname" style="color:var(--gold)">' + esc(charName(cur)) + '</div><div class="vdesc">' + esc(cur.character ? T('bio.' + cur.id) : T('driver_bio')) + '</div></div>' +
+        '<div class="ogrid chars">' + cards + '</div></div></div>';
+    },
+    levels: function () {
+      var st = byId(STG, D().selectedStage); if (!stageUnlocked(st)) st = STG[0];
+      var done = D().levels[st.id] || 0, tabs = '', grid = '';
+      STG.forEach(function (s) {
+        var un = stageUnlocked(s);
+        tabs += '<button class="btn ' + (s.id === st.id ? 'gold' : 'card') + '" data-a="levelstage" data-id="' + s.id + '"' + (un ? '' : ' disabled') + '>' + (un ? '' : '🔒 ') + esc(stageName(s)) + '</button>';
+      });
+      for (var n = 1; n <= LEVELS; n++) {
+        var lo = levelOpts(st, n), open = n <= done + 1, cleared = n <= done;
+        grid += '<button class="btn ' + (cleared ? 'green' : (open ? 'blue' : 'grey')) + ' lvl" data-a="playlevel" data-n="' + n + '"' + (open ? '' : ' disabled') + '>' +
+          '<b>' + (open ? n : '🔒') + '</b><small>' + RR.fmt(lo.finish) + ' m</small><small>' + (cleared ? '★' : '+' + RR.fmt(lo.reward)) + '</small></button>';
+      }
+      return '<div class="screen dim">' +
+        '<div class="topbar"><button class="btn grey" data-a="back" data-to="menu">◀ ' + esc(T('back')) + '</button>' + coinBadge() + '</div>' +
+        '<h2 class="header outline">' + esc(T('levels')) + '</h2>' +
+        '<div class="row tabs">' + tabs + '</div>' +
+        '<div class="lgrid">' + grid + '</div>' +
+        '<p class="summary outline">' + esc(T('levels_hint')) + '</p></div>';
+    },
+    online: function () {
+      var n = esc(D().playerName || '');
+      return '<div class="screen dim">' +
+        '<div class="topbar"><button class="btn grey" data-a="back" data-to="menu">◀ ' + esc(T('back')) + '</button>' + coinBadge() + '</div>' +
+        '<h2 class="header outline">🌐 ' + esc(T('race_online')) + '</h2>' +
+        '<div class="center"><div class="modal" style="min-width:56rem">' +
+        '<label class="fld">' + esc(T('your_name')) + '<input id="pname" maxlength="14" autocomplete="nickname" value="' + n + '" placeholder="Pip"></label>' +
+        '<button class="btn green" style="font-size:2.8rem" data-a="quickrace">⚡ ' + esc(T('quick_race')) + '</button>' +
+        '<p class="credits">' + esc(T('quick_hint')) + '</p>' +
+        '<div class="row"><button class="btn blue" data-a="createroom">➕ ' + esc(T('create_room')) + '</button>' +
+        '<input id="pcode" class="code" maxlength="4" placeholder="' + esc(T('code')) + '" autocapitalize="characters">' +
+        '<button class="btn purple" data-a="joinroom">' + esc(T('join')) + '</button></div>' +
+        '<p class="credits" id="netstatus">' + esc(Net.status || '') + '</p>' +
+        '</div></div></div>';
+    },
+    lobby: function () {
+      var r = Net.room;
+      if (!r) return SCREENS.online();
+      var slots = '';
+      for (var i = 0; i < 4; i++) {
+        var p = r.players[i];
+        if (p) {
+          var o = byId(OUT, p.outfit), v = byId(VEH, p.vehicle);
+          slots += '<div class="slot' + (p.id === Net.id ? ' me' : '') + '"><img alt="" src="' + Art.headPreview(o, 120) + '"><b>' + esc(p.name) + (p.bot ? ' 🤖' : '') + (p.id === r.hostId && r.private ? ' 👑' : '') + '</b><small>' + esc(v.name) + '</small></div>';
+        } else slots += '<div class="slot empty"><b>…</b><small>' + esc(T('waiting')) + '</small></div>';
+      }
+      var info = r.private ? T('room_code') + ': <b class="bigcode">' + esc(r.code) + '</b>' : esc(T('quick_race'));
+      var status = r.startsIn > 0 ? T('starts_in', r.startsIn) : (r.private ? (r.hostId === Net.id ? T('host_start') : T('wait_host')) : T('waiting'));
+      return '<div class="screen dim">' +
+        '<div class="topbar"><button class="btn grey" data-a="leaveroom">◀ ' + esc(T('leave')) + '</button>' + coinBadge() + '</div>' +
+        '<h2 class="header outline">' + info + '</h2>' +
+        '<div class="slots">' + slots + '</div>' +
+        '<p class="summary outline">' + esc(stageName(byId(STG, r.stage))) + ' • 1,000 m • ' + esc(status) + '</p>' +
+        '<div class="bottom">' + (r.private && r.hostId === Net.id ? '<button class="btn green" style="font-size:2.6rem" data-a="startroom">▶ ' + esc(T('start')) + '</button>' : '') + '</div></div>';
     }
   };
 
+  var LEVELS = 10;
+  function levelOpts(stage, n) {
+    var h = 0; for (var i = 0; i < stage.id.length; i++) h = (h * 31 + stage.id.charCodeAt(i)) | 0;
+    return { mode: 'level', stage: stage, level: n, seed: Math.abs(h) * 100 + n, finish: 400 + 150 * (n - 1),
+             diffBoost: 0.12 * (n - 1), fuelMul: 1 + 0.06 * (n - 1), reward: 100 * n };
+  }
+  function charName(o) { return o.character ? T('outfit.' + o.id) : 'Pip — ' + T('outfit.' + o.id); }
+  function skinRow(v) {
+    var k = RR.Save.skin(v.id), h = '<div class="skins"><span>' + esc(T('skins')) + '</span>';
+    for (var i = 0; i < window.RR_SKINS.length; i++) {
+      var sk = window.RR_SKINS[i], col = sk ? sk.body : v.body, acc = sk ? sk.accent : v.accent, owned = k.owned.indexOf(i) >= 0;
+      h += '<button class="sw' + (k.sel === i ? ' on' : '') + '" data-a="skin" data-i="' + i + '" style="background:linear-gradient(135deg,' + col + ' 60%,' + acc + ' 60%)">' +
+        (owned ? '' : '<small>' + RR.fmt(sk.cost) + '</small>') + '</button>';
+    }
+    return h + '</div>';
+  }
+
   var OVERLAYS = {
+    levelDone: function () {
+      var s = G.s;
+      return '<div class="screen dim"><div class="modal result" style="min-width:50rem">' +
+        '<h2 style="color:var(--gold)">' + esc(T('level_complete', s.level)) + '</h2>' +
+        '<div class="dist">🏁 ' + RR.fmt(s.finish) + ' m</div>' +
+        '<div class="line"><span>' + esc(T('coins_collected')) + '</span><b>' + RR.fmt(s.coins) + '</b></div>' +
+        '<div class="line"><span>' + esc(T('trick_bonus')) + '</span><b>' + RR.fmt(s.bonus) + '</b></div>' +
+        '<div class="line"><span>' + esc(T('reward')) + (s.firstClear ? '' : ' (' + esc(T('replay')) + ')') + '</span><b>+' + RR.fmt(s.rewardGiven) + '</b></div>' +
+        '<div class="line total"><span>' + esc(T('total')) + '</span><b>' + RR.fmt(s.coins + s.bonus + s.rewardGiven) + '</b></div>' +
+        '<div class="row">' + (s.level < LEVELS ? '<button class="btn green" data-a="nextlevel">▶ ' + esc(T('next_level')) + '</button>' : '') +
+        '<button class="btn blue" data-a="restart">↻ ' + esc(T('retry')) + '</button>' +
+        '<button class="btn grey" data-a="tolevels">' + esc(T('levels')) + '</button></div></div></div>';
+    },
+    racePause: function () {
+      return '<div class="screen dim"><div class="modal" style="min-width:34rem">' +
+        '<h2>' + esc(T('paused')) + '</h2><p class="credits">' + esc(T('race_live')) + '</p>' +
+        '<button class="btn green" data-a="closeov">▶ ' + esc(T('resume')) + '</button>' +
+        '<button class="btn red" data-a="quit">' + esc(T('leave_race')) + '</button></div></div>';
+    },
+    raceWait: function () {
+      return '<div class="screen"><div class="modal" style="min-width:40rem">' +
+        (Net.dnfReason ? '<h2 style="color:var(--red)">' + esc(T(Net.dnfReason)) + '</h2>'
+          : '<h2 style="color:var(--gold)">🏁 ' + esc(T('finished')) + (Net.myFinishRank ? ' #' + Net.myFinishRank : '') + '</h2>') +
+        '<p class="summary">' + esc(T('waiting_others')) + '</p>' +
+        '<button class="btn grey" data-a="quit">' + esc(T('quit_menu')) + '</button></div></div>';
+    },
+    raceResults: function () {
+      var rows = (Net.results || []).map(function (r, i) {
+        var me = r.id === Net.id, medal = ['🥇', '🥈', '🥉', '4️⃣'][i] || '';
+        return '<div class="line' + (me ? ' total' : '') + '"><span>' + medal + ' ' + esc(r.name) + (r.bot ? ' 🤖' : '') + '</span><b>' +
+          (r.dnf || !r.time ? 'DNF · ' + RR.fmt(r.dist) + ' m' : fmtTime(r.time)) + '</b></div>';
+      }).join('');
+      return '<div class="screen dim"><div class="modal result" style="min-width:52rem">' +
+        '<h2 style="color:var(--gold)">' + esc(T('race_results')) + '</h2>' + rows +
+        '<div class="line"><span>' + esc(T('reward')) + ' (#' + (Net.myRankFinal || '-') + ')</span><b>+' + RR.fmt(Net.rewardGiven || 0) + '</b></div>' +
+        '<div class="line"><span>' + esc(T('coins_collected')) + '</span><b>' + RR.fmt(G.s ? G.s.coins + G.s.bonus : 0) + '</b></div>' +
+        '<div class="row"><button class="btn green" data-a="raceagain">⚡ ' + esc(T('race_again')) + '</button>' +
+        '<button class="btn grey" data-a="quit">' + esc(T('quit_menu')) + '</button></div></div></div>';
+    },
     pause: function () {
       return '<div class="screen dim"><div class="modal" style="min-width:34rem">' +
         '<h2>' + esc(T('paused')) + '</h2>' +
@@ -612,6 +847,7 @@
 
   var settingsReturn = null, resetArmed = 0;
   function showOverlay(name) { ov.dataset.name = name; ov.innerHTML = OVERLAYS[name](); }
+  function fmtTime(t) { var m = Math.floor(t / 60), s2 = t - m * 60; return m + ':' + (s2 < 10 ? '0' : '') + s2.toFixed(1); }
   function hideOverlay() { ov.dataset.name = ''; ov.innerHTML = ''; }
 
   // ================================================================== HUD
@@ -621,10 +857,11 @@
       '<div class="tl"><div class="fuel"><img alt="" src="' + Art.fuelIcon() + '"><div class="bar"><i id="fuelbar"></i></div></div>' +
       '<div class="lowfuel" id="lowfuel">' + esc(T('low_fuel')) + '</div>' +
       '<div class="hudcoins"><img alt="" src="' + Art.coinIcon() + '"><span id="hudcoins">0</span><small class="unit">NLT</small></div></div>' +
-      '<div class="dist outline"><b id="huddist">0 m</b><span id="hudbest"></span></div>' +
+      '<div class="dist outline"><b id="huddist">0 m</b><span id="hudbest"></span><em id="hudrace"></em></div>' +
+      '<div id="countdown" class="countdown outline"></div>' +
       '<button id="pause" data-a="pause" aria-label="Pause">❚❚</button>' +
       '<div class="pedal" id="brake">' + esc(T('brake')) + '</div><div class="pedal" id="gas">' + esc(T('gas')) + '</div>';
-    hudEls = { fuel: $('fuelbar'), low: $('lowfuel'), coins: $('hudcoins'), dist: $('huddist'), best: $('hudbest') };
+    hudEls = { fuel: $('fuelbar'), low: $('lowfuel'), coins: $('hudcoins'), dist: $('huddist'), best: $('hudbest'), race: $('hudrace'), cd: $('countdown') };
     hudCache = { shown: 0 };
     bindPedal($('gas'), input.gasPtr);
     bindPedal($('brake'), input.brakePtr);
@@ -652,8 +889,14 @@
     if (hudCache.c !== hudCache.shown) { hudCache.c = hudCache.shown; hudEls.coins.textContent = RR.fmt(hudCache.shown); }
     var d = Math.floor(s.dist);
     if (hudCache.d !== d) { hudCache.d = d; hudEls.dist.textContent = RR.fmt(d) + ' m'; }
-    var b = s.best > 0 ? Math.floor(Math.max(s.best, s.dist)) : 0;
+    var b = s.mode === 'endless' && s.best > 0 ? Math.floor(Math.max(s.best, s.dist)) : 0;
     if (hudCache.b !== b) { hudCache.b = b; hudEls.best.textContent = b > 0 ? T('best_m', RR.fmt(b)) : ''; }
+    var extra = '';
+    if (s.mode === 'level') extra = T('level_n', s.level) + ' · 🏁 ' + RR.fmt(Math.max(0, s.finish - d)) + ' m';
+    else if (s.mode === 'race') extra = '#' + Net.myRank() + '/' + Net.count() + ' · 🏁 ' + RR.fmt(Math.max(0, s.finish - d)) + ' m';
+    if (hudCache.x !== extra) { hudCache.x = extra; hudEls.race.textContent = extra; }
+    var cd = Net.countdownText();
+    if (hudCache.cd !== cd) { hudCache.cd = cd; hudEls.cd.textContent = cd; hudEls.cd.style.display = cd ? 'block' : 'none'; }
   }
 
   // ================================================================== input & actions
@@ -698,7 +941,34 @@
         if (spend(o.cost)) { D().unlockedOutfits.push(id); D().selectedOutfit = id; save(); RR.Audio.play('purchase'); toast(T('unlocked_toast'), '#FFD23F'); }
         else toast(T('not_enough_coins'), '#E5484D');
         showScreen('driver'); break;
-      case 'drive': startRun(); break;
+      case 'drive': startRun({ mode: 'endless' }); break;
+      case 'levels': showScreen('levels'); break;
+      case 'levelstage': D().selectedStage = id; save(); if (G.stage.id !== id) enterMenuWorld(byId(STG, id)); showScreen('levels'); break;
+      case 'playlevel': startRun(levelOpts(byId(STG, D().selectedStage), +el.dataset.n)); break;
+      case 'nextlevel': startRun(levelOpts(G.s.stage, G.s.level + 1)); break;
+      case 'tolevels': leaveRun('levels'); break;
+      case 'skin':
+        var sv = byId(VEH, D().selectedVehicle), sk = RR.Save.skin(sv.id), si = +el.dataset.i;
+        if (sk.owned.indexOf(si) < 0) {
+          if (spend(window.RR_SKINS[si].cost)) { sk.owned.push(si); RR.Audio.play('purchase'); toast(T('unlocked_toast'), '#FFD23F'); }
+          else { toast(T('not_enough_coins'), '#E5484D'); break; }
+        }
+        sk.sel = si; save(); showScreen('garage'); break;
+      case 'online': showScreen('online'); break;
+      case 'quickrace': case 'createroom': case 'joinroom':
+        var nm = ($('pname') && $('pname').value || '').trim().replace(/[<>]/g, '').slice(0, 14);
+        if (!nm) { toast(T('enter_name'), '#E5484D'); if ($('pname')) $('pname').focus(); break; }
+        D().playerName = nm; save();
+        if (a === 'joinroom') {
+          var code = ($('pcode') && $('pcode').value || '').trim().toUpperCase();
+          if (code.length !== 4) { toast(T('enter_code'), '#E5484D'); break; }
+          Net.request('join', { code: code });
+        } else Net.request(a === 'quickrace' ? 'quick' : 'create', {});
+        break;
+      case 'startroom': Net.send({ t: 'start' }); break;
+      case 'leaveroom': Net.leave(); showScreen('online'); break;
+      case 'raceagain': leaveRun(null); Net.request('quick', {}); break;
+      case 'closeov': hideOverlay(); break;
       case 'pause': pause(); break;
       case 'resume': resume(); break;
       case 'restart': restart(); break;
@@ -726,6 +996,10 @@
   var GAS = { ArrowRight: 1, KeyD: 1, ArrowUp: 1 }, BRAKE = { ArrowLeft: 1, KeyA: 1, ArrowDown: 1 };
   document.addEventListener('keydown', function (e) {
     RR.Audio.ensure();
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+      if (e.key === 'Enter' && e.target.id === 'pcode') action('joinroom', e.target);
+      return;
+    }
     if (GAS[e.code]) { input.gasKeys = true; e.preventDefault(); }
     if (BRAKE[e.code]) { input.brakeKeys = true; e.preventDefault(); }
     if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -745,6 +1019,180 @@
   });
   window.addEventListener('blur', function () { input.gasKeys = input.brakeKeys = false; });
 
+  // ================================================================== online racing (client)
+  var RANK_REWARD = [300, 200, 120, 80], DNF_REWARD = 40;
+  var Net = {
+    ws: null, id: null, room: null, status: '', race: null, ghosts: {}, results: null, queue: [],
+    goAt: 0, goShown: 0, myFinishRank: 0, myRankFinal: 0, rewardGiven: 0, dnfReason: null, sendTimer: null,
+
+    url: function () { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'; },
+    setStatus: function (txt) { this.status = txt; var el = $('netstatus'); if (el) el.textContent = txt; },
+    connect: function () {
+      var self = this;
+      if (this.ws && (this.ws.readyState === 0 || this.ws.readyState === 1)) return;
+      this.setStatus(T('connecting'));
+      var ws;
+      try { ws = new WebSocket(this.url()); } catch (e) { this.setStatus(T('net_error')); return; }
+      this.ws = ws;
+      ws.onopen = function () {
+        self.setStatus('');
+        var q = self.queue; self.queue = [];
+        q.forEach(function (m) { self.send(m); });
+      };
+      ws.onmessage = function (ev) { var m; try { m = JSON.parse(ev.data); } catch (e) { return; } self.onMessage(m); };
+      ws.onerror = function () { self.setStatus(T('net_error')); };
+      ws.onclose = function () {
+        if (self.ws !== ws) return;
+        self.ws = null;
+        if (self.race && !self.results) { toast(T('net_lost'), '#E5484D'); self.results = self.localResults(); self.showResults(); }
+        else if (self.room) { self.room = null; if (current === 'lobby') showScreen('online'); }
+        self.setStatus(T('net_error'));
+      };
+    },
+    send: function (m) {
+      if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m));
+      else { this.queue.push(m); this.connect(); }
+    },
+    request: function (type, extra) {
+      var v = byId(VEH, D().selectedVehicle); if (!vehUnlocked(v)) v = VEH[0];
+      var st = byId(STG, D().selectedStage); if (!stageUnlocked(st)) st = STG[0];
+      var m = { t: type, name: D().playerName || 'Pip', vehicle: v.id, skin: RR.Save.skin(v.id).sel, outfit: D().selectedOutfit, stage: st.id };
+      for (var k in extra) m[k] = extra[k];
+      this.send(m);
+    },
+    leave: function () {
+      this.send({ t: 'leave' });
+      this.room = null; this.race = null; this.ghosts = {}; this.goAt = 0;
+      if (this.sendTimer) { clearInterval(this.sendTimer); this.sendTimer = null; }
+    },
+
+    onMessage: function (m) {
+      var self = this;
+      switch (m.t) {
+        case 'welcome': this.id = m.id; break;
+        case 'error': toast(RR.Loc.or('net.' + m.code, m.code), '#E5484D'); this.setStatus(RR.Loc.or('net.' + m.code, m.code)); break;
+        case 'lobby':
+          this.room = m.room;
+          if (G.state === 'menu' && !ov.dataset.name) showScreen('lobby');
+          break;
+        case 'start': this.startRace(m); break;
+        case 's':
+          m.p.forEach(function (p) {
+            var gh = self.ghosts[p.id];
+            if (!gh) return;
+            gh.tx = p.x; gh.ty = p.y; gh.ta = p.a; gh.d = p.d;
+            if (!gh.seen) { gh.x = p.x; gh.y = p.y; gh.a = p.a; gh.seen = true; }
+          });
+          break;
+        case 'rank':
+          if (m.id === this.id) { this.myFinishRank = m.rank; if (ov.dataset.name === 'raceWait') showOverlay('raceWait'); }
+          else if (this.ghosts[m.id]) { this.ghosts[m.id].finished = m.rank; toast(T('player_finished', this.ghosts[m.id].name, m.rank), '#FFFFFF'); }
+          break;
+        case 'results': this.results = m.list; this.showResults(); break;
+      }
+    },
+
+    startRace: function (m) {
+      var self = this;
+      this.race = m; this.results = null; this.myFinishRank = 0; this.myRankFinal = 0; this.rewardGiven = 0; this.dnfReason = null;
+      this.ghosts = {};
+      m.players.forEach(function (p) {
+        if (p.id === self.id) return;
+        var base = byId(VEH, p.vehicle);
+        self.ghosts[p.id] = { name: p.name, bot: p.bot, vdef: RR.skinned(base, p.skin || 0), outfit: byId(OUT, p.outfit),
+                              x: 0, y: 0, a: 0, tx: 0, ty: 0, ta: 0, d: 0, finished: 0, seen: false };
+      });
+      hideOverlay();
+      startRun({ mode: 'race', stage: byId(STG, m.stage), seed: m.seed, finish: m.distance });
+      G.veh.input = false; G.veh.draining = false;
+      this.goAt = performance.now() + m.startIn;
+      if (this.sendTimer) clearInterval(this.sendTimer);
+      this.sendTimer = setInterval(function () { self.sendState(); }, 100);
+    },
+    tick: function () {
+      if (this.goAt && performance.now() >= this.goAt && G.veh) {
+        this.goAt = 0; this.goShown = performance.now() + 800;
+        G.veh.input = true; G.veh.draining = true;
+        RR.Audio.play('bonus');
+      }
+    },
+    countdownText: function () {
+      if (!this.race) return '';
+      if (this.goAt) return String(Math.max(1, Math.ceil((this.goAt - performance.now()) / 1000)));
+      return performance.now() < this.goShown ? T('go') : '';
+    },
+    sendState: function () {
+      if (!this.race || !G.veh || !G.s) return;
+      var p = G.veh.body.getPosition();
+      this.send({ t: 's', x: +p.x.toFixed(2), y: +p.y.toFixed(2), a: +G.veh.body.getAngle().toFixed(3), d: Math.floor(G.s.dist) });
+    },
+    finished: function (time) {
+      this.send({ t: 'finish', time: +time.toFixed(2) });
+      G.state = 'over'; G.veh.input = false; G.veh.draining = false;
+      input.gasPtr = {}; input.brakePtr = {};
+      finalize();
+      RR.Audio.stopEngine();
+      setTimeout(function () { if (!Net.results) showOverlay('raceWait'); }, 900);
+    },
+    dnf: function (reason) {
+      this.dnfReason = reason;
+      this.send({ t: 'dnf', d: Math.floor(G.s.dist) });
+      G.state = 'over'; G.veh.input = false; G.veh.draining = false;
+      finalize();
+      RR.Audio.stopEngine();
+      showOverlay('raceWait');
+    },
+    localResults: function () {
+      var list = [{ id: this.id, name: this.myName(), dist: G.s ? Math.floor(G.s.dist) : 0, time: G.s && G.s.finished ? G.s.t : 0, dnf: !(G.s && G.s.finished) }];
+      for (var k in this.ghosts) list.push({ id: k, name: this.ghosts[k].name, bot: this.ghosts[k].bot, dist: Math.floor(this.ghosts[k].d), time: 0, dnf: true });
+      return list.sort(function (a, b) { return b.dist - a.dist; });
+    },
+    showResults: function () {
+      if (this.sendTimer) { clearInterval(this.sendTimer); this.sendTimer = null; }
+      var me = -1, list = this.results || [];
+      for (var i = 0; i < list.length; i++) if (list[i].id === this.id) me = i;
+      var finished = me >= 0 && !list[me].dnf && list[me].time;
+      this.myRankFinal = me >= 0 ? me + 1 : 0;
+      this.rewardGiven = finished ? (RANK_REWARD[me] || DNF_REWARD) : DNF_REWARD;
+      addCoins(this.rewardGiven); save();
+      if (finished && me === 0) RR.Audio.play('purchase');
+      this.room = null;
+      clearToasts();
+      showOverlay('raceResults');
+      if (finished && me === 0) setTimeout(function () { toast('🏆 ' + T('you_win'), '#FFD23F'); }, 50);
+    },
+
+    myName: function () { return D().playerName || 'Pip'; },
+    count: function () { return 1 + Object.keys(this.ghosts).length; },
+    myRank: function () {
+      if (this.myFinishRank) return this.myFinishRank;
+      var d = G.s ? G.s.dist : 0, r = 1;
+      for (var k in this.ghosts) { var gh = this.ghosts[k]; if (gh.finished || gh.d > d) r++; }
+      return r;
+    },
+    drawGhosts: function (gc, x0, x1) {
+      for (var k in this.ghosts) {
+        var gh = this.ghosts[k];
+        if (!gh.seen) continue;
+        gh.x += (gh.tx - gh.x) * 0.2; gh.y += (gh.ty - gh.y) * 0.2;
+        var da = gh.ta - gh.a; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+        gh.a += da * 0.2;
+        if (gh.x < x0 - 4 || gh.x > x1 + 4) continue;
+        var v = gh.vdef;
+        gc.save(); gc.globalAlpha = 0.6;
+        gc.translate(gh.x, gh.y); gc.rotate(gh.a);
+        if (!v.driverFront) RR.drawSprite(gc, Art.torso(v, gh.outfit), 0, 0);
+        RR.drawSprite(gc, Art.body(v), 0, 0);
+        if (v.driverFront) RR.drawSprite(gc, Art.torso(v, gh.outfit), 0, 0);
+        RR.drawSprite(gc, Art.head(gh.outfit, v.headR, false), v.head[0], v.head[1]);
+        v.wheels.forEach(function (w) { RR.drawSprite(gc, Art.wheel(v, w.r), w.x, w.y, -gh.x / w.r); });
+        gc.restore();
+        nameTag(gh.name + (gh.finished ? ' 🏁' + gh.finished : ''), gh.x, gh.y + 2.1, '#FFFFFF');
+      }
+    }
+  };
+  RR.Net = Net;
+
   // ================================================================== boot
   resize();
   document.documentElement.lang = ['en', 'es', 'fr', 'de', 'pt'][RR.Loc.current];
@@ -759,5 +1207,5 @@
   }, 1800);
 
   // test hook (used by automated checks; harmless in production)
-  window.RidgeRush = { G: G, input: input, startRun: startRun, action: action, endRun: endRun };
+  window.RidgeRush = { G: G, input: input, startRun: startRun, action: action, endRun: endRun, Net: Net, levelOpts: levelOpts };
 })();

@@ -26,3 +26,6 @@ crashlytics-build.properties
 
 # VPS deploy settings (created on the server)
 deploy/.env
+
+# race server deps
+server/node_modules/

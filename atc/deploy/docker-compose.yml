@@ -1,0 +1,14 @@
+# SkyControl Academy on the VPS: one container, reachable only from this server (nginx proxies to it).
+name: skycontrol
+services:
+  atc:
+    build: ..
+    image: skycontrol-atc
+    restart: unless-stopped
+    env_file: [.env]               # ATC_ADMINS, OPENSKY_CLIENT_ID/SECRET (optional)
+    ports:
+      - "127.0.0.1:${ATC_PORT:-8503}:8501"
+    volumes:
+      - atc_data:/data             # the SQLite database (players, scores). Back it up!
+volumes:
+  atc_data:

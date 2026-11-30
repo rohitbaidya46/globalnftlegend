@@ -1,0 +1,19 @@
+# Streamlit settings for SkyControl Academy
+[server]
+headless = true
+runOnSave = false
+maxUploadSize = 2
+enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"      # hide developer menus from players
+
+[theme]
+base = "dark"
+primaryColor = "#2fbf71"
+backgroundColor = "#0b1410"
+secondaryBackgroundColor = "#13241b"
+textColor = "#e6fff0"

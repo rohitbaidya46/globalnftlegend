@@ -1,0 +1,5 @@
+# SkyControl Academy (Streamlit MVP). Install: pip install -r requirements.txt
+streamlit==1.67.0      # web app framework (includes pydeck and pandas support)
+pandas==3.0.5          # tables for leaderboards and the flight list
+pydeck==0.9.3          # live flight map
+requests==2.34.2       # OpenSky API calls

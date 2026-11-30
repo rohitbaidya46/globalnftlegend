@@ -1,0 +1,639 @@
+<!doctype html>
+<!--
+  ATC Radar: the real-time game, as a Streamlit custom component.
+
+  Why a component? Streamlit re-runs the whole Python script on every click, which is far too slow
+  for a 30-frames-per-second radar. So the game runs here, 100% in the browser (plain JavaScript +
+  <canvas>, no libraries, small and fast on low-end phones). It talks to Python only twice:
+    Python → game : settings (airport layout, level) via the "streamlit:render" message
+    game → Python : the final result when the shift ends, via "streamlit:setComponentValue"
+  The message protocol below is Streamlit's documented component protocol (what streamlit-component-lib does).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#07130d; --grid:#123524; --ring:#1c4a33; --txt:#c8f7d8; --dim:#6fa889; --sel:#ffd84a; --red:#ff5a5a; --amber:#ffb347; --blue:#6fc3ff; --panel:#0e1c15; --btn:#1a3326; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background:transparent; color:var(--txt); font:14px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-user-select:none; user-select:none; }
+  #wrap { display:flex; gap:10px; align-items:flex-start; }
+  #wrap.narrow { flex-direction:column; gap:6px; }
+  /* phones: put the controls for the selected aircraft right under the radar, so no scrolling is needed while playing */
+  #wrap.narrow #deps { order:-2; } #wrap.narrow #selCard { order:-1; }
+  #wrap.narrow button { min-height:34px; padding:6px 6px; font-size:12px; }
+  #wrap.narrow .lbl { margin:2px 0 1px; }
+  #wrap.narrow #selInfo { font-size:12px; }
+  #radarBox { position:relative; flex:none; }
+  canvas { display:block; background:var(--bg); border-radius:12px; touch-action:none; }
+  #panel { flex:1; min-width:0; width:100%; display:flex; flex-direction:column; gap:8px; }
+  .card { background:var(--panel); border:1px solid #1f3d2e; border-radius:12px; padding:8px 10px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; text-align:center; }
+  .stats b { display:block; font-size:18px; color:#fff; } .stats small { color:var(--dim); font-size:11px; }
+  button { background:var(--btn); color:var(--txt); border:1px solid #2c5a42; border-radius:9px; padding:8px 10px; font:600 13px system-ui, sans-serif; cursor:pointer; min-height:38px; }
+  button:active { transform:scale(.96); }
+  button.on { background:#2f7a52; color:#fff; }
+  button.go { background:#1f7a3f; border-color:#3bb36a; color:#fff; }
+  button.warn { background:#6b4a10; border-color:#c58a20; color:#fff; }
+  button.bad { background:#6b1a1a; border-color:#c33; color:#fff; }
+  button[disabled] { opacity:.35; }
+  .grp { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; }
+  .grp3 { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; }
+  .lbl { color:var(--dim); font-size:12px; margin:4px 0 2px; }
+  #selName { font-size:16px; font-weight:800; color:var(--sel); }
+  #selInfo { color:var(--txt); font-size:13px; }
+  #hint { color:var(--amber); font-size:12px; min-height:16px; }
+  #log { font:12px/1.35 ui-monospace, Menlo, Consolas, monospace; max-height:150px; overflow:auto; }
+  #log div { padding:1px 0; } #log .atc { color:#9fe0ff; } #log .plt { color:#c8f7d8; } #log .sys { color:var(--amber); } #log .bad { color:var(--red); }
+  #deps button { font-size:12px; }
+  #overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(4,10,7,.82); border-radius:12px; text-align:center; padding:14px; }
+  #overlay .box { max-width:420px; } #overlay h2 { margin:.2em 0; color:var(--sel); } #overlay p { color:var(--txt); }
+  #overlay table { margin:8px auto; border-collapse:collapse; } #overlay td { padding:2px 10px; text-align:left; } #overlay td:last-child { text-align:right; color:#fff; font-weight:700; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="radarBox">
+    <canvas id="radar"></canvas>
+    <div id="overlay"><div class="box"><h2>📡 Loading radar…</h2></div></div>
+  </div>
+  <div id="panel">
+    <div class="card stats">
+      <div><b id="sTime">--:--</b><small>shift left</small></div>
+      <div><b id="sScore">0</b><small>score</small></div>
+      <div><b id="sLand">0</b><small>landed</small></div>
+      <div><b id="sDep">0</b><small>departed</small></div>
+    </div>
+    <div class="card row">
+      <span class="lbl" style="margin:0">Speed</span>
+      <button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button>
+      <button id="pauseBtn">⏸ Pause</button><button id="quitBtn" class="bad">End shift</button>
+    </div>
+    <div class="card" id="deps"><div class="lbl" style="margin-top:0">🛫 Departures waiting at the holding point</div><div class="row" id="depList"><small style="color:var(--dim)">none</small></div></div>
+    <div class="card" id="selCard">
+      <div id="selName">Tap an aircraft</div>
+      <div id="selInfo">Tap a plane on the radar (or a departure above). Then tap empty radar space to point it there, or use the buttons.</div>
+      <div id="hint"></div>
+      <div class="lbl">Heading</div>
+      <div class="grp"><button data-hdg="-30">⟲ 30</button><button data-hdg="-10">⟲ 10</button><button data-hdg="10">10 ⟳</button><button data-hdg="30">30 ⟳</button></div>
+      <div class="lbl">Altitude</div>
+      <div class="grp3"><button data-alt="-1">⬇ 1,000 ft</button><button id="altShow" disabled>—</button><button data-alt="1">⬆ 1,000 ft</button></div>
+      <div class="lbl">Speed</div>
+      <div class="grp3"><button data-spd="-10">− 10 kt</button><button id="spdShow" disabled>—</button><button data-spd="10">+ 10 kt</button></div>
+      <div class="lbl">Clearances</div>
+      <div class="grp" id="clr">
+        <button data-cmd="ils" class="go">ILS</button><button data-cmd="land" class="go">Cleared to land</button>
+        <button data-cmd="hold">Hold</button><button data-cmd="direct">Direct fix</button>
+        <button data-cmd="lineup">Line up &amp; wait</button><button data-cmd="takeoff" class="go">Cleared takeoff</button>
+        <button data-cmd="handoff">Contact Control</button><button data-cmd="readback" class="warn">❗ Wrong readback</button>
+      </div>
+    </div>
+    <div class="card"><div class="lbl" style="margin-top:0">📻 Radio</div><div id="log"></div></div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  // ============================================================ Streamlit component protocol
+  function toStreamlit(type, data) { window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, data), '*'); }
+  function setHeight() { toStreamlit('streamlit:setFrameHeight', { height: document.documentElement.scrollHeight + 4 }); }
+  function sendResult(value) { toStreamlit('streamlit:setComponentValue', { value: value, dataType: 'json' }); }
+
+  var ARGS = null;
+  window.addEventListener('message', function (ev) {
+    var d = ev.data;
+    if (!d || d.type !== 'streamlit:render') return;
+    var a = d.args || {};
+    // a new "nonce" from Python means "start a fresh shift" (e.g. the player picked another level)
+    if (!ARGS || ARGS.nonce !== a.nonce) { ARGS = a; setup(a); }
+  });
+  toStreamlit('streamlit:componentReady', { apiVersion: 1 });
+
+  // ============================================================ helpers
+  var D2R = Math.PI / 180;
+  var $ = function (id) { return document.getElementById(id); };
+  function norm(h) { h = h % 360; return h < 0 ? h + 360 : h; }
+  function hdiff(a, b) { var d = norm(b - a); return d > 180 ? d - 360 : d; }   // signed turn from a to b
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function bearing(x1, y1, x2, y2) { return norm(Math.atan2(x2 - x1, y2 - y1) / D2R); }
+  var WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'niner'];
+  function digits(n, len) { var s = String(Math.round(n)); while (len && s.length < len) s = '0' + s; return s.split('').map(function (c) { return WORDS[+c]; }).join(' '); }
+  function alts(ft) { var th = Math.round(ft / 1000); return digits(th) + ' thousand'; }
+  function rwySpoken(id) { return id.split('').map(function (c) { return WORDS[+c]; }).join(' '); }
+  function fmtT(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+
+  // ============================================================ game constants (simple, documented physics)
+  var TURN = 3;          // deg/s: standard-rate turn
+  var CLIMB = 42;        // ft/s  (~2,500 ft/min)
+  var DESC = 33;         // ft/s  (~2,000 ft/min)
+  var ACC = 1.5;         // kt/s in the air
+  var GS = 318;          // ft per NM for a 3° glide slope
+  var SEP_H = 3, SEP_V = 1000;   // separation minima used by the game
+  var PTS = { land: 100, dep: 80, conflict: -100, spacing: -30, goAround: -50, wrongExit: -100, emergLand: 150, emergFail: -150,
+              rbCatch: 30, rbMiss: -40, rbFalse: -10, collision: -500 };
+  var AIRLINES = [['Skyline', 'SKL'], ['Legend', 'GNL'], ['Monsoon', 'MNS'], ['Saffron', 'SFN'], ['Coral', 'CRL'], ['Peacock', 'PCK']];
+  var TYPES_M = ['A320', 'A321', 'B738', 'B38M', 'AT76'], TYPES_H = ['B77W', 'B788', 'A359'];
+
+  var AP, LV, RWY, S, cv, g, ppn = 10, size = 400, last = 0, uid = 0;
+
+  // ============================================================ setup
+  function setup(a) {
+    AP = a.airport; LV = a.level;
+    RWY = AP.runways.filter(function (r) { return r.id === LV.runway; })[0];
+    RWY.u = [Math.sin(RWY.course * D2R), Math.cos(RWY.course * D2R)];   // direction of travel on landing
+    S = { t: 0, left: LV.seconds, score: 0, landed: 0, departed: 0, conflicts: 0, goArounds: 0, wrongExits: 0, spacing: 0,
+          emergLanded: 0, rbCaught: 0, rbMissed: 0, planes: [], sel: null, speed: a.speed || 2, paused: true, over: false,
+          started: false, nextSpawn: 4, nextDep: 30, pairs: {}, sepTimer: 0, used: {}, wind: (RWY.course + 180) % 360, resultSent: false };
+    cv = $('radar'); g = cv.getContext('2d');
+    layout();
+    $('log').innerHTML = '';
+    say('sys', 'Shift briefing: ' + LV.brief);
+    say('sys', 'Active runway ' + RWY.id + '. Wind ' + digits(S.wind, 3) + ' degrees, 10 knots.');
+    showOverlay('<h2>' + LV.emoji + ' ' + LV.name + '</h2><p>' + LV.brief + '</p>' +
+      '<p style="color:var(--dim);font-size:12px">Tip: separate every pair of aircraft by <b>3 NM</b> OR <b>1,000 ft</b>.</p>' +
+      '<button class="go" id="startBtn" style="font-size:16px;padding:10px 22px">▶ Start shift</button>');
+    $('startBtn').onclick = function () { hideOverlay(); S.paused = false; S.started = true; refreshButtons(); };
+    refreshButtons(); updatePanel();
+  }
+
+  function layout() {
+    var w = document.body.clientWidth || 360;
+    var narrow = w < 720;
+    $('wrap').className = narrow ? 'narrow' : '';
+    size = narrow ? w : Math.min(620, Math.max(360, w - 330));
+    size = Math.floor(size);
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = size * dpr; cv.height = size * dpr; cv.style.width = size + 'px'; cv.style.height = size + 'px';
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ppn = size / (2 * AP.radius + 2);
+    $('radarBox').style.width = size + 'px';
+    if (!narrow) $('panel').style.maxWidth = (w - size - 12) + 'px'; else $('panel').style.maxWidth = '';
+    setTimeout(setHeight, 30);
+  }
+  window.addEventListener('resize', function () { if (AP) layout(); });
+
+  // ============================================================ radio log
+  function say(kind, text) {
+    var el = document.createElement('div'); el.className = kind; el.textContent = text;
+    var log = $('log'); log.insertBefore(el, log.firstChild);
+    while (log.children.length > 40) log.removeChild(log.lastChild);
+  }
+  function spokenCs(p) { return p.airline + ' ' + digits(p.num); }
+
+  // ============================================================ runway geometry
+  // along = distance (NM) BEFORE the threshold on the approach side; cross = offset right(+)/left(-) of the centre line
+  function rwyFrame(x, y) {
+    var dx = x - RWY.thr[0], dy = y - RWY.thr[1], u = RWY.u;
+    return { along: -(dx * u[0] + dy * u[1]), cross: dx * u[1] - dy * u[0] };
+  }
+  function gsAlt(along) { return AP.elevation + along * GS; }
+  function runwayBusy(except) {
+    return S.planes.some(function (p) { return p !== except && (p.state === 'lineup' || p.state === 'roll'); });
+  }
+
+  // ============================================================ traffic
+  function newCallsign() {
+    for (var i = 0; i < 50; i++) {
+      var al = pick(AIRLINES), n = Math.floor(rnd(101, 899));
+      if (!S.used[al[1] + n]) { S.used[al[1] + n] = 1; return { airline: al[0], code: al[1], num: n }; }
+    }
+    return { airline: 'Legend', code: 'GNL', num: ++uid + 900 };
+  }
+  function makePlane(kind) {
+    var cs = newCallsign(), heavy = Math.random() < LV.heavyChance;
+    return { id: ++uid, kind: kind, airline: cs.airline, code: cs.code, num: cs.num, label: cs.code + cs.num,
+             type: heavy ? pick(TYPES_H) : pick(TYPES_M), wake: heavy ? 'H' : 'M',
+             x: 0, y: 0, alt: 0, hdg: 0, spd: 0, tAlt: 0, tHdg: 0, tSpd: 0, turn: 0,
+             state: 'air', ils: false, est: false, landClr: false, hold: false, direct: null, trail: [], born: S.t, airborneAt: null,
+             emergency: null, rbErr: null, fix: null };
+  }
+  function spawnArrival() {
+    var fixes = AP.fixes.filter(function (f) { return f.use === 'arr'; }), f = pick(fixes);
+    var p = makePlane('arr'), d = Math.hypot(f.x, f.y), k = (AP.radius - 1.5) / d;
+    p.x = f.x * k; p.y = f.y * k; p.fix = f;
+    p.hdg = p.tHdg = norm(bearing(p.x, p.y, 0, 0) + rnd(-15, 15));
+    p.alt = p.tAlt = 1000 * Math.round(rnd(5, 8)); p.spd = p.tSpd = 250;
+    if (LV.emergencies && Math.random() < 0.18) p.emergency = { kind: Math.random() < 0.5 ? 'MAYDAY' : 'PAN', until: S.t + 420 };
+    S.planes.push(p);
+    var call = (p.emergency ? (p.emergency.kind === 'MAYDAY' ? 'MAYDAY MAYDAY MAYDAY, ' : 'PAN PAN, PAN PAN, PAN PAN, ') : '') +
+      AP.city + ' Approach, ' + spokenCs(p) + ', ' + p.type + ', ' + alts(p.alt) + ' feet, inbound from ' + f.name +
+      (p.emergency ? (p.emergency.kind === 'MAYDAY' ? ', engine failure, request immediate landing' : ', sick passenger on board, request priority') : ', information Alpha');
+    say(p.emergency ? 'bad' : 'plt', call);
+  }
+  function spawnDeparture() {
+    var fixes = AP.fixes.filter(function (f) { return f.use === 'dep'; }), p = makePlane('dep');
+    p.fix = pick(fixes); p.state = 'wait';
+    p.x = RWY.thr[0] - RWY.u[0] * 0.05; p.y = RWY.thr[1] - RWY.u[1] * 0.05;
+    p.hdg = p.tHdg = RWY.course; p.alt = p.tAlt = AP.elevation; p.spd = p.tSpd = 0;
+    S.planes.push(p);
+    say('plt', AP.city + ' Tower, ' + spokenCs(p) + ', ' + p.type + ', holding point runway ' + rwySpoken(RWY.id) + ', ready for departure, ' + p.fix.name + ' departure.');
+    renderDeps();
+  }
+  function remove(p) {
+    S.planes.splice(S.planes.indexOf(p), 1);
+    if (S.sel === p) S.sel = null;
+    renderDeps();
+  }
+
+  // ============================================================ instructions (ATC → pilot, with readback)
+  function readback(p, atcText, pilotText) {
+    say('atc', spokenCs(p) + ', ' + atcText + '.');
+    say('plt', pilotText + ', ' + spokenCs(p) + '.');
+  }
+  // occasionally the pilot reads back a WRONG value (training: controllers must catch it)
+  function maybeWrong(p, kind, correct) {
+    if (!LV.readbackErrors || p.rbErr || Math.random() > 0.14) return correct;
+    var wrong = kind === 'hdg' ? norm(correct + pick([-20, 20, 30, -30])) : clamp(correct + pick([-1000, 1000]), 2000, 12000);
+    if (wrong === correct) return correct;
+    p.rbErr = { kind: kind, correct: correct, wrong: wrong, at: S.t };
+    return wrong;
+  }
+  function cmdHeading(p, h) {
+    h = norm(Math.round(h / 5) * 5); if (h === 0) h = 360;
+    var diff = hdiff(p.hdg, h), dir = Math.abs(diff) < 3 ? 'fly' : (diff < 0 ? 'turn left' : 'turn right');
+    var heard = maybeWrong(p, 'hdg', h);
+    p.hold = false; p.direct = null; p.tHdg = heard % 360; p.turn = Math.abs(diff) < 3 ? 0 : (diff < 0 ? -1 : 1);
+    if (p.est) { p.est = false; p.landClr = false; }
+    readback(p, dir + ' heading ' + digits(h, 3), (dir === 'fly' ? 'Fly' : (diff < 0 ? 'Left' : 'Right')) + ' heading ' + digits(heard, 3));
+  }
+  function cmdAlt(p, step) {
+    var a = clamp(Math.round(p.tAlt / 1000) * 1000 + step * 1000, 2000, 12000);
+    if (p.kind === 'arr' && p.est) return hint('Established on the ILS: it follows the glide slope down.');
+    var verb = a > p.alt ? 'climb' : 'descend', heard = maybeWrong(p, 'alt', a);
+    p.tAlt = heard;
+    readback(p, verb + ' and maintain ' + alts(a) + ' feet', (verb === 'climb' ? 'Climb' : 'Descend') + ' and maintain ' + alts(heard) + ' feet');
+  }
+  function cmdSpeed(p, step) {
+    var lo = p.kind === 'arr' ? 160 : 180, s = clamp(p.tSpd + step, lo, 250);
+    if (s === p.tSpd) return;
+    readback(p, (s < p.tSpd ? 'reduce' : 'increase') + ' speed ' + digits(s) + ' knots', (s < p.tSpd ? 'Reduce' : 'Increase') + ' speed ' + digits(s) + ' knots');
+    p.tSpd = s;
+  }
+  function command(c) {
+    var p = S.sel;
+    if (!p || S.over) return;
+    var rs = rwySpoken(RWY.id);
+    switch (c) {
+      case 'ils':
+        if (p.kind !== 'arr') return hint('ILS is for arrivals.');
+        p.ils = true; p.hold = false;
+        readback(p, 'cleared ILS approach runway ' + rs, 'Cleared ILS runway ' + rs);
+        break;
+      case 'land':
+        if (!p.est) return hint('Clear it to land once it is established on the ILS (green "LOC" tag).');
+        p.landClr = true;
+        readback(p, 'runway ' + rs + ', cleared to land, wind ' + digits(S.wind, 3) + ' degrees, one zero knots', 'Cleared to land runway ' + rs);
+        break;
+      case 'hold':
+        if (p.state !== 'air') return;
+        p.hold = !p.hold; p.direct = null;
+        if (p.hold) { p.est = false; p.ils = false; p.landClr = false; readback(p, 'hold present position, right hand orbits', 'Holding, right hand orbits'); }
+        else { p.tHdg = Math.round(p.hdg / 5) * 5; readback(p, 'stop orbit, fly heading ' + digits(p.tHdg, 3), 'Heading ' + digits(p.tHdg, 3)); }
+        break;
+      case 'direct':
+        if (p.state !== 'air') return;
+        var f = p.kind === 'dep' ? p.fix : null;
+        if (!f) return hint('Arrivals: use headings to set up the approach. "Direct fix" sends departures to their exit fix.');
+        p.direct = f; p.hold = false;
+        readback(p, 'proceed direct ' + f.name, 'Direct ' + f.name);
+        break;
+      case 'lineup':
+        if (p.state !== 'wait') return hint('Only for departures waiting at the holding point.');
+        if (runwayBusy(p)) return hint('Runway occupied: wait until it is clear.');
+        p.state = 'lineup'; p.x = RWY.thr[0]; p.y = RWY.thr[1];
+        readback(p, 'runway ' + rs + ', line up and wait', 'Line up and wait runway ' + rs);
+        renderDeps(); break;
+      case 'takeoff':
+        if (p.state !== 'wait' && p.state !== 'lineup') return hint('Only for departures at the holding point or lined up.');
+        if (runwayBusy(p)) return hint('Runway occupied!');
+        p.state = 'roll'; p.x = RWY.thr[0]; p.y = RWY.thr[1]; p.tAlt = 4000; p.tSpd = 230;
+        readback(p, 'runway ' + rs + ', wind ' + digits(S.wind, 3) + ' degrees one zero knots, cleared for takeoff, climb four thousand feet', 'Cleared for takeoff runway ' + rs + ', climb four thousand feet');
+        renderDeps(); break;
+      case 'handoff':
+        if (p.kind !== 'dep' || p.state !== 'air') return hint('Hand off departures when they reach their exit fix (dashed circle).');
+        var dist = Math.hypot(p.x - p.fix.x, p.y - p.fix.y);
+        if (dist > 3 || p.alt < 5900) return hint('Not yet: it must be within 3 NM of ' + p.fix.name + ' and at 6,000 ft or higher.');
+        handOff(p); break;
+      case 'readback':
+        if (p.rbErr) {
+          var e = p.rbErr; p.rbErr = null; S.rbCaught++; addScore(PTS.rbCatch, 'Good catch!');
+          if (e.kind === 'hdg') { p.tHdg = e.correct; say('atc', spokenCs(p) + ', negative, I say again, heading ' + digits(e.correct, 3) + '.'); say('plt', 'Heading ' + digits(e.correct, 3) + ', ' + spokenCs(p) + '.'); }
+          else { p.tAlt = e.correct; say('atc', spokenCs(p) + ', negative, I say again, maintain ' + alts(e.correct) + ' feet.'); say('plt', 'Maintain ' + alts(e.correct) + ' feet, ' + spokenCs(p) + '.'); }
+        } else { addScore(PTS.rbFalse, 'That readback was correct'); }
+        break;
+    }
+    updatePanel();
+  }
+  function handOff(p) {
+    var mins = (S.t - (p.airborneAt || S.t)) / 60, bonus = Math.round(clamp(40 - (mins - 4) * 8, 0, 40));
+    say('atc', spokenCs(p) + ', contact ' + AP.city + ' Control, good day.');
+    say('plt', 'Contact ' + AP.city + ' Control, ' + spokenCs(p) + ', good day.');
+    S.departed++; addScore(PTS.dep + bonus, p.label + ' handed off +' + (PTS.dep + bonus));
+    remove(p);
+  }
+
+  // ============================================================ simulation
+  function goAround(p, why) {
+    p.est = false; p.ils = false; p.landClr = false; p.direct = null; p.hold = false;
+    p.tAlt = 3000; p.tHdg = RWY.course; p.tSpd = 200; p.turn = 0;
+    S.goArounds++; addScore(PTS.goAround, p.label + ' go-around: ' + why);
+    say('plt', spokenCs(p) + ', going around.');
+  }
+  function steer(p, dt) {
+    if (p.hold) { p.hdg = norm(p.hdg + TURN * dt); return; }
+    if (p.direct) { p.tHdg = bearing(p.x, p.y, p.direct.x, p.direct.y); p.turn = 0; }
+    var d = hdiff(p.hdg, p.tHdg);
+    if (Math.abs(d) < 0.5) { p.hdg = p.tHdg; p.turn = 0; return; }
+    var dir = p.turn || (d < 0 ? -1 : 1);                       // the instructed turn direction, else the shortest way
+    var rem = dir > 0 ? norm(p.tHdg - p.hdg) : norm(p.hdg - p.tHdg);
+    if (rem <= TURN * dt) { p.hdg = p.tHdg; p.turn = 0; }
+    else p.hdg = norm(p.hdg + dir * TURN * dt);
+  }
+  function stepPlane(p, dt) {
+    if (p.state === 'wait' || p.state === 'lineup') return;
+    if (p.state === 'roll') {
+      p.spd += 5 * dt;
+      if (p.spd >= 145) { p.state = 'air'; p.airborneAt = S.t; p.alt = AP.elevation + 50; }
+    }
+    // speed and altitude toward their targets
+    if (p.state === 'air') {
+      p.spd += clamp(p.tSpd - p.spd, -ACC * dt, ACC * dt);
+      if (!p.est) p.alt += clamp(p.tAlt - p.alt, -DESC * dt, CLIMB * dt);
+      steer(p, dt);
+    }
+    var nm = p.spd / 3600 * dt;
+    p.x += Math.sin(p.hdg * D2R) * nm; p.y += Math.cos(p.hdg * D2R) * nm;
+
+    if (p.kind === 'arr' && p.state === 'air') approach(p, dt);
+    if (p.kind === 'dep' && p.state === 'air' && p.direct && p.alt >= 5900 && Math.hypot(p.x - p.fix.x, p.y - p.fix.y) < 1.2) handOff(p);
+    else if (p.state === 'air' && Math.hypot(p.x, p.y) > AP.radius + 1) {
+      S.wrongExits++; addScore(PTS.wrongExit, p.label + ' left your airspace!');
+      say('bad', p.label + ' left the radar area without a handoff.'); remove(p);
+    }
+  }
+  function approach(p, dt) {
+    var f = rwyFrame(p.x, p.y);
+    if (p.ils && !p.est) {
+      var cone = 1.0 + f.along * 0.12, hd = Math.abs(hdiff(p.hdg, RWY.course));
+      if (f.along > 1.5 && f.along < 22 && Math.abs(f.cross) < cone && hd <= 50 && p.alt <= gsAlt(f.along) + 400) {
+        p.est = true; p.hold = false; p.direct = null;
+        say('plt', spokenCs(p) + ', established ILS runway ' + rwySpoken(RWY.id) + '.');
+      }
+    }
+    if (!p.est) return;
+    // established: follow the localizer (centre line) and the glide slope
+    p.tHdg = norm(RWY.course - clamp(f.cross * 35, -30, 30)); p.turn = 0;
+    var gs = gsAlt(Math.max(0, f.along));
+    p.alt += clamp(gs - p.alt, -DESC * 1.5 * dt, 0);
+    p.tSpd = f.along < 4 ? 140 : (f.along < 10 ? 170 : Math.min(p.tSpd, 210));
+    if (f.along < 2 && !p.landClr) return goAround(p, 'no landing clearance');
+    if (f.along < 3 && p.alt > gs + 600) return goAround(p, 'too high');
+    if (f.along <= 0.05) {
+      if (runwayBusy()) return goAround(p, 'runway occupied');
+      var mins = (S.t - p.born) / 60, bonus = Math.round(clamp(60 - (mins - 6) * 8, 0, 60));
+      var pts = PTS.land + bonus + (p.emergency ? PTS.emergLand : 0);
+      if (p.emergency) S.emergLanded++;
+      S.landed++; addScore(pts, p.label + ' landed +' + pts);
+      say('plt', spokenCs(p) + ', landed, vacating runway.');
+      remove(p);
+    }
+  }
+  function separation(dt) {
+    var air = S.planes.filter(function (p) { return p.state === 'air' || p.state === 'roll'; }), now = {};
+    S.planes.forEach(function (p) { p.conflict = false; });
+    for (var i = 0; i < air.length; i++) for (var j = i + 1; j < air.length; j++) {
+      var a = air[i], b = air[j], dh = Math.hypot(a.x - b.x, a.y - b.y), dv = Math.abs(a.alt - b.alt);
+      if (a.alt < 300 && b.alt < 300) continue;                 // both on/near the ground: tower's job
+      var key = a.id + '-' + b.id;
+      if (dh < 0.4 && dv < 300) { collision(a, b); return; }
+      if (dh < SEP_H && dv < SEP_V - 50) {
+        now[key] = 1; a.conflict = b.conflict = true;
+        if (!S.pairs[key]) { S.pairs[key] = 1; S.conflicts++; addScore(PTS.conflict, 'Loss of separation ' + a.label + ' / ' + b.label); say('bad', '⚠ Loss of separation: ' + a.label + ' and ' + b.label + ' (' + dh.toFixed(1) + ' NM, ' + Math.round(dv) + ' ft)'); }
+      }
+      // wake turbulence spacing on final (only when both are established)
+      if (a.est && b.est) {
+        var fa = rwyFrame(a.x, a.y).along, fb = rwyFrame(b.x, b.y).along, lead = fa < fb ? a : b, foll = lead === a ? b : a;
+        var need = lead.wake === 'H' ? (foll.wake === 'H' ? 4 : 5) : 3, gap = Math.abs(fa - fb), wk = 'w' + key;
+        if (gap < need) { now[wk] = 1; if (!S.pairs[wk]) { S.pairs[wk] = 1; S.spacing++; addScore(PTS.spacing, 'Wake spacing ' + foll.label + ' behind ' + lead.label + ' (need ' + need + ' NM)'); } }
+      }
+    }
+    for (var k in S.pairs) if (!now[k]) delete S.pairs[k];      // a pair that separates again can be penalised again later
+  }
+  function collision(a, b) {
+    say('bad', '💥 COLLISION RISK: ' + a.label + ' and ' + b.label + '. Shift over.');
+    addScore(PTS.collision, 'Collision');
+    endShift('collision');
+  }
+  function readbackTimers() {
+    S.planes.forEach(function (p) {
+      if (p.rbErr && S.t - p.rbErr.at > 20) { p.rbErr = null; S.rbMissed++; addScore(PTS.rbMiss, p.label + ': wrong readback not corrected'); }
+      if (p.emergency && S.t > p.emergency.until) { addScore(PTS.emergFail, p.label + ' diverted: emergency not handled in time'); say('bad', p.label + ' diverting to another airport.'); remove(p); }
+    });
+  }
+  function spawning() {
+    if (S.t >= S.nextSpawn) {
+      var traffic = S.planes.length;
+      if (traffic < LV.maxTraffic) spawnArrival();
+      var busier = 1 - 0.35 * Math.min(1, S.t / LV.seconds);         // the shift gets busier towards the end
+      S.nextSpawn = S.t + LV.spawn * busier * rnd(0.75, 1.25);
+    }
+    if (LV.departures && S.t >= S.nextDep) {
+      var waiting = S.planes.filter(function (p) { return p.state === 'wait'; }).length;
+      if (waiting < 3 && S.planes.length < LV.maxTraffic + 2) spawnDeparture();
+      S.nextDep = S.t + LV.spawn * 1.1 * rnd(0.75, 1.25);
+    }
+  }
+  function tick(dt) {
+    S.t += dt; S.left -= dt;
+    spawning();
+    S.planes.slice().forEach(function (p) {
+      stepPlane(p, dt);
+      if (p.state === 'air' && S.planes.indexOf(p) >= 0) { p.trailT = (p.trailT || 0) + dt; if (p.trailT > 4) { p.trailT = 0; p.trail.push([p.x, p.y]); if (p.trail.length > 6) p.trail.shift(); } }
+    });
+    if (S.over) return;
+    separation(dt);
+    readbackTimers();
+    if (S.left <= 0) endShift('time');
+  }
+
+  // ============================================================ scoring + end of shift
+  var flashT = 0, flashText = '', flashColor = '#fff';
+  function addScore(n, text) {
+    S.score += n; flashT = 2.5; flashText = (n > 0 ? '+' : '') + n + '  ' + text; flashColor = n >= 0 ? '#7dffa8' : '#ff7a7a';
+  }
+  function endShift(why) {
+    if (S.over) return;
+    S.over = true; S.paused = true;
+    var r = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), level: LV.level, score: Math.round(S.score),
+              landed: S.landed, departed: S.departed, conflicts: S.conflicts, goArounds: S.goArounds, wrongExits: S.wrongExits,
+              spacing: S.spacing, emergLanded: S.emergLanded, rbCaught: S.rbCaught, rbMissed: S.rbMissed,
+              duration: Math.round(S.t), ended: why };
+    var title = why === 'collision' ? '💥 Shift ended: collision risk' : (why === 'quit' ? 'Shift ended early' : '✅ Shift complete!');
+    var rows = [['Aircraft landed', r.landed], ['Departures handed off', r.departed], ['Separation losses', r.conflicts],
+                ['Go-arounds', r.goArounds], ['Left airspace', r.wrongExits], ['Wrong readbacks caught', r.rbCaught + ' / ' + (r.rbCaught + r.rbMissed)]];
+    showOverlay('<h2>' + title + '</h2><div style="font-size:34px;font-weight:900;color:#fff">' + r.score + ' pts</div><table>' +
+      rows.map(function (x) { return '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td></tr>'; }).join('') + '</table>' +
+      '<p style="color:var(--dim);font-size:12px">Your result is saved below. Pick a level to play again.</p>');
+    if (!S.resultSent) { S.resultSent = true; sendResult(r); }
+    refreshButtons();
+  }
+  function showOverlay(html) { var o = $('overlay'); o.innerHTML = '<div class="box">' + html + '</div>'; o.style.display = 'flex'; }
+  function hideOverlay() { $('overlay').style.display = 'none'; }
+
+  // ============================================================ drawing
+  function sx(x) { return size / 2 + x * ppn; }
+  function sy(y) { return size / 2 - y * ppn; }
+  function draw() {
+    g.clearRect(0, 0, size, size);
+    g.fillStyle = '#07130d'; g.fillRect(0, 0, size, size);
+    // range rings every 5 NM
+    g.strokeStyle = '#143a28'; g.lineWidth = 1;
+    for (var r = 5; r <= AP.radius; r += 5) { g.beginPath(); g.arc(sx(0), sy(0), r * ppn, 0, 7); g.stroke(); }
+    g.fillStyle = '#2d6b4b'; g.font = '10px system-ui'; g.fillText(AP.radius + ' NM', sx(0) + 4, sy(AP.radius) + 12);
+    // extended centre line of the active runway, ticks every NM, 15 NM long
+    var u = RWY.u, t = RWY.thr;
+    g.strokeStyle = '#2f6e50'; g.setLineDash([4, 5]); g.beginPath(); g.moveTo(sx(t[0]), sy(t[1])); g.lineTo(sx(t[0] - u[0] * 15), sy(t[1] - u[1] * 15)); g.stroke(); g.setLineDash([]);
+    for (var n = 1; n <= 15; n++) { var px = t[0] - u[0] * n, py = t[1] - u[1] * n, L = n % 5 === 0 ? 5 : 2.5;
+      g.beginPath(); g.moveTo(sx(px) - u[1] * L, sy(py) - u[0] * L); g.lineTo(sx(px) + u[1] * L, sy(py) + u[0] * L); g.stroke(); }
+    // runways
+    g.strokeStyle = '#e8f0ea'; g.lineWidth = Math.max(2, ppn * 0.12); g.lineCap = 'round';
+    AP.strips.forEach(function (s) { g.beginPath(); g.moveTo(sx(s[0][0]), sy(s[0][1])); g.lineTo(sx(s[1][0]), sy(s[1][1])); g.stroke(); });
+    g.lineCap = 'butt'; g.lineWidth = 1;
+    g.fillStyle = '#9fd4b5'; g.font = 'bold 10px system-ui';
+    g.fillText('RWY ' + RWY.id, sx(t[0] - u[0] * 3) + 6, sy(t[1] - u[1] * 3) - 6);
+    // fixes
+    AP.fixes.forEach(function (f) {
+      g.fillStyle = f.use === 'arr' ? '#6fc3ff' : '#ffb347';
+      g.beginPath(); g.moveTo(sx(f.x), sy(f.y) - 5); g.lineTo(sx(f.x) + 5, sy(f.y) + 4); g.lineTo(sx(f.x) - 5, sy(f.y) + 4); g.closePath(); g.fill();
+      g.font = '10px system-ui'; g.fillText(f.name, sx(f.x) + 7, sy(f.y) + 4);
+    });
+    // aircraft
+    S.planes.forEach(function (p) {
+      if (p.state === 'wait') return;
+      var col = p === S.sel ? '#ffd84a' : (p.conflict ? '#ff5a5a' : (p.emergency ? '#ff8fd0' : (p.kind === 'arr' ? '#c8f7d8' : '#ffcf8a')));
+      var X = sx(p.x), Y = sy(p.y);
+      g.fillStyle = col; p.trail.forEach(function (q, i) { g.globalAlpha = 0.15 + i * 0.1; g.fillRect(sx(q[0]) - 1, sy(q[1]) - 1, 2, 2); }); g.globalAlpha = 1;
+      if (p.kind === 'dep' && p === S.sel && p.state === 'air') { g.strokeStyle = '#ffb347'; g.setLineDash([3, 4]); g.beginPath(); g.arc(sx(p.fix.x), sy(p.fix.y), 3 * ppn, 0, 7); g.stroke(); g.setLineDash([]); }
+      if (p.conflict) { g.strokeStyle = '#ff5a5a'; g.beginPath(); g.arc(X, Y, SEP_H / 2 * ppn, 0, 7); g.stroke(); }
+      // 1-minute heading line
+      var lead = p.spd / 60;
+      g.strokeStyle = col; g.beginPath(); g.moveTo(X, Y); g.lineTo(sx(p.x + Math.sin(p.hdg * D2R) * lead), sy(p.y + Math.cos(p.hdg * D2R) * lead)); g.stroke();
+      g.fillStyle = col; g.fillRect(X - 3.5, Y - 3.5, 7, 7);
+      // data block: callsign / altitude (hundreds of ft) + trend + target / speed
+      var trend = p.tAlt > p.alt + 50 && !p.est ? '↑' : (p.tAlt < p.alt - 50 || p.est ? '↓' : '=');
+      var line2 = String(Math.round(p.alt / 100)).padStart(3, '0') + trend + (p.est ? 'GS' : String(Math.round(p.tAlt / 100)).padStart(3, '0')) + ' ' + Math.round(p.spd / 10);
+      var tag = (p.est ? (p.landClr ? ' LND' : ' LOC') : (p.ils ? ' ILS' : '')) + (p.hold ? ' HLD' : '') + (p.emergency ? ' ' + p.emergency.kind : '');
+      var bx = X + 8, by = Y - 18;
+      g.font = 'bold 11px ui-monospace, Menlo, Consolas, monospace'; g.fillStyle = col;
+      g.fillText(p.label + (p.wake === 'H' ? ' H' : ''), bx, by);
+      g.font = '11px ui-monospace, Menlo, Consolas, monospace';
+      g.fillText(line2, bx, by + 12);
+      if (tag) { g.fillStyle = p.est ? '#7dffa8' : '#ffd84a'; g.fillText(tag.trim(), bx, by + 24); }
+    });
+    // score flash
+    if (flashT > 0) { g.globalAlpha = Math.min(1, flashT); g.fillStyle = flashColor; g.font = 'bold 13px system-ui'; g.textAlign = 'center'; g.fillText(flashText, size / 2, 18); g.textAlign = 'left'; g.globalAlpha = 1; }
+    if (S.paused && S.started && !S.over) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, size, size); g.fillStyle = '#fff'; g.font = 'bold 22px system-ui'; g.textAlign = 'center'; g.fillText('PAUSED', size / 2, size / 2); g.textAlign = 'left'; }
+  }
+
+  // ============================================================ panel (selected aircraft, departures)
+  var hintT = 0;
+  function hint(text) { $('hint').textContent = text; hintT = 4; }
+  function renderDeps() {
+    var list = S.planes.filter(function (p) { return p.state === 'wait' || p.state === 'lineup'; }), el = $('depList');
+    $('deps').style.display = LV.departures ? '' : 'none';
+    el.innerHTML = list.length ? '' : '<small style="color:var(--dim)">none</small>';
+    list.forEach(function (p) {
+      var b = document.createElement('button'); b.textContent = p.label + ' → ' + p.fix.name + (p.state === 'lineup' ? ' (lined up)' : '');
+      if (p === S.sel) b.className = 'on';
+      b.onclick = function () { S.sel = p; renderDeps(); updatePanel(); };
+      el.appendChild(b);
+    });
+    setTimeout(setHeight, 0);
+  }
+  function updatePanel() {
+    var p = S.sel;
+    $('sTime').textContent = fmtT(S.left); $('sScore').textContent = Math.round(S.score); $('sLand').textContent = S.landed; $('sDep').textContent = S.departed;
+    if (!p) { $('selName').textContent = 'Tap an aircraft'; $('altShow').textContent = '—'; $('spdShow').textContent = '—'; setEnabled(null); return; }
+    $('selName').textContent = p.label + '  ·  ' + p.type + (p.wake === 'H' ? ' (Heavy)' : '') + '  ·  ' + (p.kind === 'arr' ? 'Arrival' : 'Departure → ' + p.fix.name);
+    var st = { wait: 'waiting at holding point', lineup: 'lined up on runway', roll: 'taking off' }[p.state];
+    $('selInfo').textContent = st ? st : ('Alt ' + Math.round(p.alt).toLocaleString() + ' ft → ' + (p.est ? 'glide slope' : p.tAlt.toLocaleString()) + ' · Hdg ' + String(Math.round(p.hdg) || 360).padStart(3, '0') + '° · ' + Math.round(p.spd) + ' kt' + (p.emergency ? ' · ' + p.emergency.kind + ' (' + fmtT(p.emergency.until - S.t) + ' left)' : ''));
+    $('altShow').textContent = p.est ? 'GS' : (p.tAlt / 1000).toFixed(0) + 'k ft'; $('spdShow').textContent = p.tSpd + ' kt';
+    if (p.kind === 'arr' && p.ils && !p.est && p.state === 'air' && hintT <= 0) {
+      var f = rwyFrame(p.x, p.y), why = [];
+      if (Math.abs(hdiff(p.hdg, RWY.course)) > 50) why.push('turn to within 50° of ' + RWY.course + '°');
+      if (p.alt > gsAlt(f.along) + 400) why.push('descend (too high for the glide slope)');
+      if (Math.abs(f.cross) > 1 + f.along * 0.12) why.push('fly towards the dashed centre line');
+      if (f.along < 1.5) why.push('too close: vector around for another try');
+      $('hint').textContent = why.length ? 'To capture the ILS: ' + why.join(', ') + '.' : 'Capturing the ILS…';
+    } else if (hintT <= 0) $('hint').textContent = '';
+    setEnabled(p);
+  }
+  function setEnabled(p) {
+    var air = p && p.state === 'air';
+    document.querySelectorAll('[data-hdg],[data-alt],[data-spd]').forEach(function (b) { b.disabled = !air; });
+    var en = {
+      ils: air && p.kind === 'arr' && !p.est, land: air && p.est && !p.landClr, hold: air, direct: air && p.kind === 'dep',
+      lineup: p && p.state === 'wait', takeoff: p && (p.state === 'wait' || p.state === 'lineup'),
+      handoff: air && p.kind === 'dep', readback: air
+    };
+    document.querySelectorAll('[data-cmd]').forEach(function (b) { b.disabled = !en[b.dataset.cmd] || S.over; });
+  }
+  function refreshButtons() {
+    document.querySelectorAll('[data-speed]').forEach(function (b) { b.classList.toggle('on', +b.dataset.speed === S.speed); });
+    $('pauseBtn').textContent = S.paused && S.started ? '▶ Resume' : '⏸ Pause';
+    $('pauseBtn').disabled = !S.started || S.over; $('quitBtn').disabled = !S.started || S.over;
+  }
+
+  // ============================================================ input
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || b.disabled || !S) return;
+    if (b.dataset.speed) { S.speed = +b.dataset.speed; refreshButtons(); }
+    else if (b.dataset.hdg && S.sel) cmdHeading(S.sel, S.sel.tHdg + (+b.dataset.hdg));
+    else if (b.dataset.alt && S.sel) cmdAlt(S.sel, +b.dataset.alt);
+    else if (b.dataset.spd && S.sel) cmdSpeed(S.sel, +b.dataset.spd);
+    else if (b.dataset.cmd) command(b.dataset.cmd);
+    else if (b.id === 'pauseBtn') { S.paused = !S.paused; refreshButtons(); }
+    else if (b.id === 'quitBtn') { endShift('quit'); }
+    updatePanel();
+  });
+  // tap an aircraft to select it; tap empty radar space to send the selected aircraft that way
+  function canvasTap(ev) {
+    if (!S || S.over) return;
+    var r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top, best = null, bd = 22;
+    S.planes.forEach(function (p) { if (p.state === 'wait') return; var d = Math.hypot(sx(p.x) - mx, sy(p.y) - my); if (d < bd) { bd = d; best = p; } });
+    if (best) { S.sel = best; renderDeps(); }
+    else if (S.sel && S.sel.state === 'air' && !S.paused) {
+      var wx = (mx - size / 2) / ppn, wy = (size / 2 - my) / ppn;
+      cmdHeading(S.sel, bearing(S.sel.x, S.sel.y, wx, wy));
+    }
+    updatePanel();
+  }
+  cv = $('radar');
+  cv.addEventListener('pointerdown', function (e) { e.preventDefault(); canvasTap(e); });
+
+  // ============================================================ main loop (simulation at 10 Hz game-time steps, drawing ~30 fps)
+  var drawAcc = 0, panelAcc = 0;
+  function frame(ts) {
+    var dt = Math.min(0.1, (ts - last) / 1000 || 0); last = ts;
+    if (S && !S.paused && !S.over) {
+      var steps = S.speed * 2, h = dt * S.speed / steps;       // small steps keep turns and conflicts accurate at 4×
+      for (var i = 0; i < steps && !S.over; i++) tick(h);
+    }
+    if (flashT > 0) flashT -= dt;
+    if (hintT > 0) hintT -= dt;
+    drawAcc += dt; panelAcc += dt;
+    if (S && drawAcc >= 1 / 30) { drawAcc = 0; draw(); }
+    if (S && panelAcc >= 0.25) { panelAcc = 0; updatePanel(); }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // test hook for automated checks
+  window.ATC = { state: function () { return S; }, command: command, cmdHeading: cmdHeading, cmdAlt: cmdAlt, select: function (p) { S.sel = p; }, endShift: endShift };
+})();
+</script>
+</body>
+</html>

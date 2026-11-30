@@ -674,6 +674,7 @@
         '<button class="btn blue" data-a="garage">🚙 ' + esc(T('choose_vehicle')) + '</button>' +
         '<button class="btn purple" data-a="driver">⭐ ' + esc(T('characters')) + '</button>' +
         '<button class="btn grey" data-a="settings">⚙ ' + esc(T('settings')) + '</button>' +
+        '<button class="btn card" data-a="moregames">🎮 ' + esc(T('more_games')) + '</button>' +
         (Web3.cfg ? '<button class="btn orange" data-a="web3">🔗 WEB3</button>' : '') +
         '</div></div>';
     },
@@ -871,6 +872,17 @@
   }
 
   var OVERLAYS = {
+    moreGames: function () {
+      var game = function (icon, name, key) { return '<div class="tip"><div class="ti">' + icon + '</div><div><b>' + esc(name) + ' <small class="soon">' + esc(T('soon')) + '</small></b><span>' + esc(T(key)) + '</span></div></div>'; };
+      return '<div class="screen dim"><div class="modal howto" style="min-width:56rem">' +
+        '<h2>🎮 ' + esc(T('more_games')) + '</h2>' +
+        '<p class="summary">' + esc(T('more_games_intro')) + '</p>' +
+        '<div class="tips" style="grid-template-columns:1fr">' +
+        game('🪂', 'Sky Ridge Gliders', 'game_gliders') + game('🏎️', 'NLT Kart Clash', 'game_kart') + game('🗡️', 'Legend Quest', 'game_quest') +
+        '</div>' +
+        '<div class="row"><a class="btn blue" href="/about.html" target="_blank" rel="noopener">ℹ ' + esc(T('about_game')) + '</a>' +
+        '<button class="btn green" data-a="closeov">✔ ' + esc(T('back')) + '</button></div></div></div>';
+    },
     howto: function () {
       var tip = function (icon, title, text) { return '<div class="tip"><div class="ti">' + icon + '</div><div><b>' + esc(T(title)) + '</b><span>' + esc(T(text)) + '</span></div></div>'; };
       return '<div class="screen dim"><div class="modal howto" style="min-width:60rem">' +
@@ -933,6 +945,7 @@
         '<button class="btn green" data-a="resume">▶ ' + esc(T('resume')) + '</button>' +
         '<button class="btn blue" data-a="restart">↻ ' + esc(T('restart')) + '</button>' +
         '<button class="btn grey" data-a="settings">⚙ ' + esc(T('settings')) + '</button>' +
+        '<button class="btn card" data-a="moregames">🎮 ' + esc(T('more_games')) + '</button>' +
         '<button class="btn red" data-a="quit">' + esc(T('quit_menu')) + '</button></div></div>';
     },
     over: function () {
@@ -1095,6 +1108,7 @@
       case 'raceagain': leaveRun(null); Net.request('quick', {}); break;
       case 'closeov': hideOverlay(); break;
       case 'mic': Voice.toggleMic(); break;
+      case 'moregames': showOverlay('moreGames'); break;
       case 'web3': showScreen('web3'); if (Web3.token) Web3.refresh(); break;
       case 'w3connect': Web3.connect(); break;
       case 'w3disconnect': Web3.disconnect(); break;

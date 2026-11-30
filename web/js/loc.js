@@ -1448,5 +1448,54 @@ window.RR_LOC = {
 "Possédé",
 "Besitzt du",
 "Seu"
+],
+"more_games": [
+"MORE GAMES",
+"MÁS JUEGOS",
+"PLUS DE JEUX",
+"MEHR SPIELE",
+"MAIS JOGOS"
+],
+"soon": [
+"SOON",
+"PRONTO",
+"BIENTÔT",
+"BALD",
+"EM BREVE"
+],
+"more_games_intro": [
+"Ridge Rush is the first Global NFT Legend game. More are on the way (working titles):",
+"Ridge Rush es el primer juego de Global NFT Legend. Vienen más (títulos provisionales):",
+"Ridge Rush est le premier jeu Global NFT Legend. D'autres arrivent (titres provisoires) :",
+"Ridge Rush ist das erste Global-NFT-Legend-Spiel. Weitere kommen (Arbeitstitel):",
+"Ridge Rush é o primeiro jogo da Global NFT Legend. Mais estão a caminho (títulos provisórios):"
+],
+"game_gliders": [
+"Glide between floating islands, ride the wind and collect stars.",
+"Planea entre islas flotantes y recoge estrellas.",
+"Plane entre des îles flottantes et ramasse des étoiles.",
+"Gleite zwischen schwebenden Inseln und sammle Sterne.",
+"Plane entre ilhas flutuantes e colete estrelas."
+],
+"game_kart": [
+"Fast top-down kart battles for up to 8 players, with power-ups.",
+"Batallas de karts para hasta 8 jugadores, con potenciadores.",
+"Batailles de karts jusqu'à 8 joueurs, avec bonus.",
+"Kart-Duelle für bis zu 8 Spieler mit Power-ups.",
+"Batalhas de kart para até 8 jogadores, com power-ups."
+],
+"game_quest": [
+"A light adventure across the Global NFT Legend world, with collectible heroes.",
+"Una aventura por el mundo Global NFT Legend con héroes coleccionables.",
+"Une aventure dans le monde Global NFT Legend, avec des héros à collectionner.",
+"Ein Abenteuer durch die Global-NFT-Legend-Welt mit sammelbaren Helden.",
+"Uma aventura pelo mundo Global NFT Legend com heróis colecionáveis."
+],
+"about_game": [
+"About & FAQ",
+"Info y preguntas",
+"À propos & FAQ",
+"Info & FAQ",
+"Sobre & FAQ"
 ]
 };

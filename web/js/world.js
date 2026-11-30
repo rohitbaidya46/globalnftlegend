@@ -228,6 +228,7 @@
         ev.tricks = ev.tricks || [];
         if (flips > 0) { T.flipAwarded = true; ev.tricks.push({ type: T.rot > 0 ? 'back_flip' : 'front_flip', coins: 50 * flips * flips, n: flips }); }
         if (T.time >= 1) ev.tricks.push({ type: 'air_time', coins: Math.round(T.time * 10), n: T.time });
+        if (T.time >= 0.6 && tilt <= 12) ev.tricks.push({ type: 'perfect_landing', coins: 30, n: 0 });
       }
       T.time = 0;
     }

@@ -12,10 +12,11 @@ const { WebSocketServer } = require('ws');
 const PORT = +process.env.PORT || 8080;
 const WEB = path.join(__dirname, '..', 'web');
 const MAX_PLAYERS = 4;
-const QUICK_WAIT = +process.env.QUICK_WAIT || 12;     // seconds a quick-race lobby waits for humans
+const QUICK_WAIT = +process.env.QUICK_WAIT || 8;      // seconds a quick-race lobby waits for humans
 const START_DELAY = 4000;                              // ms countdown before GO
 const RACE_DISTANCE = 1000;
 const RACE_TIMEOUT = 240000;                           // ms
+const MAX_SPEED = 45;                                  // m/s: no vehicle is this fast, so faster moves are cheats
 const TICK = 100;                                      // ms
 
 // ---- share the game's own track maths (core.js + data.js + terrain.js) ----
@@ -25,6 +26,7 @@ vm.createContext(ctx);
 for (const f of ['core.js', 'data.js', 'terrain.js']) vm.runInContext(fs.readFileSync(path.join(WEB, 'js', f), 'utf8'), ctx, { filename: f });
 const RR = ctx.RR, STAGES = ctx.RR_STAGES, VEHICLES = ctx.RR_VEHICLES, OUTFITS = ctx.RR_OUTFITS;
 const web3 = require('./web3').create({ STAGES, VEHICLES, OUTFITS });
+const community = require('./community').create();
 const RANK_REWARD = [300, 200, 120, 80], DNF_REWARD = 40;
 const stageIds = STAGES.map(s => s.id), vehicleIds = VEHICLES.map(v => v.id), outfitIds = OUTFITS.map(o => o.id);
 
@@ -116,13 +118,15 @@ function startRace(room) {
     const name = BOT_NAMES.find(n => !used.has(n)) || 'Bot';
     room.players.push({ id: 'b' + nextId++, bot: true, name, vehicle: vehicleIds[Math.floor(Math.random() * vehicleIds.length)],
                         skin: Math.floor(Math.random() * 4), outfit: outfitIds[Math.floor(Math.random() * outfitIds.length)],
-                        speed: 6.2 + Math.random() * 2.8, v: 0, x: 0, y: 0, a: 0, d: 0 });
+                        speed: 6.2 + Math.random() * 2.8, v: 0, x: 0, y: 0, a: 0, d: 0, stall: 0,
+                        // computer racers make mistakes too: 0-2 crashes somewhere on the track
+                        crashes: [0, 1].filter(() => Math.random() < 0.45).map(() => 120 + Math.random() * 800).sort((a, b) => a - b) });
   }
   room.seed = Math.floor(Math.random() * 2147483647);
   room.track = new RR.TerrainMath(STAGES.find(s => s.id === room.stage) || STAGES[0], room.seed, {});
   room.startAt = Date.now() + START_DELAY;
   room.order = [];
-  for (const p of room.players) { p.finished = 0; p.time = 0; p.dnf = false; p.d = 0; p.x = 0; p.lastSeen = Date.now(); }
+  for (const p of room.players) { p.finished = 0; p.time = 0; p.dnf = false; p.d = 0; p.x = 0; p.lastSeen = Date.now(); p.lastMove = 0; p.cheats = 0; }
   for (const b of room.players.filter(x => x.bot)) {
     const v = VEHICLES.find(vv => vv.id === b.vehicle);
     b.lift = -Math.min(...v.wheels.map(w => w.y - w.r)) + 0.05;
@@ -151,7 +155,7 @@ function checkRaceEnd(room) {
     // every human is done: finish the computer racers at their projected times, slowest last
     const now = (Date.now() - room.startAt) / 1000;
     room.players.filter(b => b.bot && !b.finished)
-      .map(b => ({ b, t: now + Math.max(0, RACE_DISTANCE - b.x) / Math.max(1, b.v || b.speed) }))
+      .map(b => ({ b, t: now + b.stall + b.crashes.length * 3.2 + Math.max(0, RACE_DISTANCE - b.x) / Math.max(1, b.v || b.speed) }))
       .sort((p, q) => p.t - q.t)
       .forEach(o => { o.b.d = RACE_DISTANCE; finish(room, o.b, +o.t.toFixed(1)); });
   }
@@ -188,6 +192,13 @@ function tick(room) {
     for (const b of room.players) {
       if (!b.bot || b.finished) continue;
       const tr = room.track, slope = (tr.surface(b.x + 1) - tr.surface(b.x - 1)) / 2;
+      if (b.stall > 0) {   // crashed: tipped over for a few seconds, then back on the wheels
+        b.stall -= dt; b.v = 0;
+        b.a = b.stall > 1 ? Math.atan(slope) + 1.9 : Math.atan(slope);
+        b.y = tr.surface(b.x) + b.lift;
+        continue;
+      }
+      if (b.crashes.length && b.x >= b.crashes[0]) { b.crashes.shift(); b.stall = 2.6 + Math.random() * 1.4; b.x = Math.max(0, b.x - 2); b.d = b.x; continue; }
       const target = b.speed * (1 - Math.max(-0.35, Math.min(0.6, slope * 1.4))) * (0.92 + 0.16 * Math.sin(now / 1700 + b.speed));
       b.v += (target - b.v) * Math.min(1, dt * 1.5);
       b.x += b.v * dt; b.d = b.x;
@@ -242,15 +253,23 @@ function onMessage(p, m) {
       break;
     case 's':
       if (p.room && p.room.phase === 'race' && !p.finished && !p.dnf) {
-        p.x = num(m.x, -50, 5000); p.y = num(m.y, -2000, 2000); p.a = num(m.a, -1e4, 1e4); p.d = num(m.d, 0, 5000);
-        p.lastSeen = Date.now();
+        const now = Date.now(), room = p.room;
+        // nobody moves before GO, and nobody moves faster than MAX_SPEED (plus a little for network lag)
+        const since = Math.max(0, (now - Math.max(room.startAt, p.lastMove || room.startAt)) / 1000);
+        const allowed = now < room.startAt ? 1 : MAX_SPEED * since + 6;
+        let d = num(m.d, 0, 5000), x = num(m.x, -50, 5000);
+        if (d > p.d + allowed) { d = p.d + allowed; p.cheats++; }
+        if (x > p.x + allowed) x = p.x + allowed;
+        p.x = x; p.y = num(m.y, -2000, 2000); p.a = num(m.a, -1e4, 1e4); p.d = Math.max(p.d, d);
+        p.lastSeen = p.lastMove = now;
       }
       break;
     case 'finish':
-      if (p.room && p.room.phase === 'race' && p.d >= RACE_DISTANCE * 0.97) finish(p.room, p, num(m.time, 0, 9999));
+      // the server's own clock decides the finish time, so it can't be faked
+      if (p.room && p.room.phase === 'race' && p.d >= RACE_DISTANCE * 0.97) finish(p.room, p, +((Date.now() - p.room.startAt) / 1000).toFixed(2));
       break;
     case 'dnf':
-      if (p.room && p.room.phase === 'race' && !p.finished) { p.dnf = true; p.d = num(m.d, 0, 5000); checkRaceEnd(p.room); }
+      if (p.room && p.room.phase === 'race' && !p.finished) { p.dnf = true; p.d = Math.max(p.d, Math.min(num(m.d, 0, 5000), p.d + 10)); checkRaceEnd(p.room); }
       break;
   }
 }
@@ -260,9 +279,12 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascri
 const server = http.createServer((req, res) => {
   if (req.url === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok ' + rooms.size); }
   if (req.url.startsWith('/api/')) {
-    if (web3.enabled) return web3.handle(req, res, req.url);
-    res.writeHead(req.url === '/api/config' ? 200 : 404, { 'content-type': 'application/json' });
-    return res.end(JSON.stringify({ enabled: false }));
+    return Promise.resolve(community.handle(req, res, req.url)).then(handled => {
+      if (handled !== null && handled !== undefined) return;
+      if (web3.enabled) return web3.handle(req, res, req.url);
+      res.writeHead(req.url === '/api/config' ? 200 : 404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ enabled: false }));
+    }).catch(e => { console.error('[api]', e.message); if (!res.headersSent) { res.writeHead(500); res.end('{}'); } });
   }
   if (!process.env.STATIC) { res.writeHead(404); return res.end(); }
   const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html';

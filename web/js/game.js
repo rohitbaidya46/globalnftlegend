@@ -1,7 +1,7 @@
 // Ridge Rush (web): game flow, rendering and UI.
 (function () {
   'use strict';
-  var RR = window.RR, T = RR.T, Art = RR.Art, W = RR.World, pl = window.planck;
+  var RR = window.RR, T = RR.T, Art = RR.Art, W = RR.World, pl = window.planck, Meta = RR.Meta;
   var STEP = 1 / 60, DEG = Math.PI / 180;
   var VEH = window.RR_VEHICLES, STG = window.RR_STAGES, OUT = window.RR_OUTFITS;
   var $ = function (id) { return document.getElementById(id); };
@@ -55,7 +55,7 @@
   }
 
   // ================================================================== run
-  // opts: { mode: 'endless'|'level'|'race', stage, seed, level, finish, diffBoost, fuelMul, reward }
+  // opts: { mode: 'endless'|'level'|'race'|'event', stage, seed, level, finish, diffBoost, fuelMul, reward, coinMul, event, forceNight }
   function startRun(opts) {
     opts = opts || {};
     G.lastOpts = opts;
@@ -73,10 +73,18 @@
       stage: stage, vdef: vdef, seed: seed, startX: 0, dist: 0, best: RR.Save.best(stage.id), bestAfter: 0,
       coins: 0, bonus: 0, committed: 0, distCommitted: 0, continued: false, doubled: false, doubledAmount: 0,
       newBest: false, passedBest: false, flips: 0, nextMilestone: 1, reason: null,
-      rng: RR.rng(seed ^ 0x5f3759df), nextCoin: 24, nextFuel: Math.max(90, stage.fuel[0] * 0.75), lastFuel: -1000, nextSign: 1,
+      rng: RR.rng(seed ^ 0x5f3759df), nextCoin: 24, nextFuel: firstFuel(stage, opts), lastFuel: -1000, nextSign: 1,
       mode: opts.mode || 'endless', level: opts.level || 0, finish: opts.finish || 0, fuelMul: opts.fuelMul || 1,
-      reward: opts.reward || 0, finished: false, t: 0
+      reward: opts.reward || 0, finished: false, t: 0,
+      coinMul: opts.coinMul || 1, event: opts.event || null, forceNight: !!opts.forceNight, combo: 0, comboUntil: 0
     };
+    // your best run on this exact track (levels and the weekly event) races along as a ghost
+    var gk = G.s.mode === 'level' ? 'lvl:' + stage.id + ':' + G.s.level : (G.s.mode === 'event' ? 'evt:' + G.s.event.week : null);
+    G.s.ghostKey = gk; G.s.ghost = gk ? Meta.ghost(gk) : null;
+    if (G.s.ghost) G.s.ghost.vdef = RR.skinned(byId(VEH, G.s.ghost.v), G.s.ghost.skin || 0);
+    G.s.rec = gk ? { next: 0, f: [] } : null;
+    // first ever run: short hints while driving instead of a page of text
+    G.coach = !D().seenHelp && G.s.mode !== 'race' ? { step: 0, until: 0, msg: '' } : null;
     G.pickups = []; G.signs = []; G.parts.list.length = 0;
     G.flag = G.s.mode === 'endless' && G.s.best > 20 ? { x: G.s.best, y: 0 } : null;
     G.terrain.onChunk = onChunk;
@@ -95,7 +103,6 @@
     showHud();
     hideOverlay();
     showScreen(null);
-    if (!D().seenHelp && G.s.mode !== 'race') { G.state = 'paused'; showOverlay('howto'); }
   }
 
   function cleanupRun() {
@@ -106,6 +113,12 @@
     input.gasPtr = {}; input.brakePtr = {};
   }
 
+  // first fuel can: on flat ground after the teaching jumps (never on a ramp where you'd fly over it)
+  function firstFuel(stage, opts) {
+    var x = Math.max(90, stage.fuel[0] * 0.75);
+    if (stage.intro && !(opts.diffBoost > 0)) { var e = stage.intro[stage.intro.length - 1]; x = e.x + (e.w || 0) * 2 + 12; }
+    return x;
+  }
   function fuelSpacing(x) { var f = G.s.stage.fuel; return Math.min(f[2] * G.s.fuelMul, (f[0] + f[1] * x / 1000) * G.s.fuelMul); }
   function onChunk(from, to) {
     var s = G.s;
@@ -120,7 +133,7 @@
       if (!(x + 9 > s.lastFuel && x < s.lastFuel + 3)) {
         var count = 5 + Math.floor(s.rng() * 5), km = x / 1000, roll = s.rng(), tier = 0;
         if (roll < RR.clamp01(0.04 + km * 0.08)) tier = 2; else if (roll < RR.clamp01(0.2 + km * 0.15)) tier = 1;
-        var arc = s.rng() < 0.3, value = [5, 25, 100][tier];
+        var arc = s.rng() < 0.3, value = [5, 25, 100][tier] * s.coinMul;
         for (var i = 0; i < count; i++) {
           var cx = x + i * 0.9, lift = 1 + (arc ? Math.sin(i / (count - 1) * Math.PI) * 1.4 : 0);
           G.pickups.push({ kind: 'coin', tier: tier, value: value, x: cx, y: G.terrain.surface(cx) + lift, ph: i * 0.25 });
@@ -183,6 +196,7 @@
     } else {
       G.veh.fuel = G.veh.eff.fuel; G.veh.timeEmpty = 0;
       RR.Audio.play('fuel'); RR.vibrate(30);
+      mission('fuel', 1);
       toast(T('refueled'), '#4CC264');
     }
   }
@@ -200,12 +214,19 @@
 
   function onTrick(t) {
     if (G.state !== 'playing' || t.coins <= 0) return;
-    G.s.bonus += t.coins;
+    var s = G.s;
+    // stunts chained within 4 seconds build a combo: x1.5, x2, x2.5, up to x3
+    s.combo = s.t < s.comboUntil ? s.combo + 1 : 1;
+    s.comboUntil = s.t + 4;
+    var mul = Math.min(3, 1 + 0.5 * (s.combo - 1)), coins = Math.round(t.coins * mul * s.coinMul);
+    s.bonus += coins;
     var label;
-    if (t.type === 'air_time') label = T('air_time', t.n);
+    if (t.type === 'air_time') { label = T('air_time', t.n); mission('air', t.n); }
     else if (t.type === 'close_call') label = T('close_call');
-    else { label = T(t.type) + (t.n > 1 ? ' x' + t.n : ''); G.s.flips += t.n; }
-    toast(label + '  +' + t.coins, t.type === 'close_call' ? '#F5A623' : '#FFD23F');
+    else if (t.type === 'perfect_landing') label = T('perfect_landing');
+    else { label = T(t.type) + (t.n > 1 ? ' x' + t.n : ''); s.flips += t.n; mission('flips', t.n); }
+    if (s.combo > 1) label += '  ' + T('combo', mul);
+    toast(label + '  +' + coins, t.type === 'close_call' ? '#F5A623' : (t.type === 'perfect_landing' ? '#4FD1A5' : '#FFD23F'));
     RR.Audio.play('bonus', 0.8);
   }
 
@@ -261,9 +282,31 @@
     s.committed = s.coins + s.bonus;
     if (s.mode === 'endless' && RR.Save.submit(s.stage.id, Math.floor(s.dist))) s.newBest = true;
     s.bestAfter = Math.max(s.best, s.dist);
-    D().totalDistance += Math.max(0, s.dist - s.distCommitted); s.distCommitted = s.dist;
+    var newDist = Math.max(0, s.dist - s.distCommitted);
+    D().totalDistance += newDist; s.distCommitted = s.dist;
     D().totalFlips += s.flips; s.flips = 0;
+    mission('dist_total', Math.floor(newDist));
+    if (s.mode !== 'race') { mission('dist_run', Math.floor(s.dist), true); mission('points_run', s.coins + s.bonus, true); }
+    if (s.mode === 'event') finalizeEvent(s);
+    if (G.coach) { D().seenHelp = true; }
     save();
+    Meta.Cloud.autosync();
+  }
+  function finalizeEvent(s) {
+    var ev = s.event, eb = D().eventBest;
+    if (!eb || eb.week !== ev.week) eb = D().eventBest = { week: ev.week, dist: 0 };
+    if (!s.eventCounted) { s.eventCounted = true; mission('event', 1); }
+    if (s.dist > eb.dist) {
+      eb.dist = Math.floor(s.dist); s.eventBest = true;
+      if (s.rec) Meta.saveGhost(s.ghostKey, { v: s.vdef.baseId || s.vdef.id, skin: RR.Save.skin(s.vdef.baseId || s.vdef.id).sel, o: D().selectedOutfit, dist: eb.dist, f: s.rec.f });
+    }
+    Meta.Board.submit(s.dist, s.t, function () { if (G.s === s && ov.dataset.name === 'over') showOverlay('over'); });
+  }
+  // daily missions: count progress, and say so the moment one is done
+  function mission(type, amount, isMax) {
+    if (!(amount > 0)) return;
+    var done = Meta.track(type, amount, isMax);
+    if (done.length) { toast('✅ ' + T('mission_done'), '#4CC264'); RR.Audio.play('bonus', 0.7); }
   }
 
   function endRun(reason) {
@@ -281,6 +324,7 @@
 
   function continueRun() {
     var s = G.s, v = G.veh;
+    if (s.mode === 'event') return;
     s.continued = true; s.reason = null;
     v.fuel = v.eff.fuel; v.timeEmpty = 0; v.draining = true;
     if (v.crashed || v.tilt() > 60) v.resetAt(v.body.getPosition().x, G.terrain);
@@ -295,7 +339,7 @@
     var s = G.s;
     if (!s || s.doubled) return;
     s.doubled = true; s.doubledAmount = s.coins + s.bonus;
-    addCoins(s.doubledAmount); save(); Web3.earn(s.doubledAmount);
+    addCoins(s.doubledAmount); save();   // game points only: never reported for token claims
     RR.Audio.play('purchase');
     toast(T('doubled'), '#FFD23F');
     showOverlay('over');
@@ -337,7 +381,15 @@
       G.pickups = G.pickups.filter(function (p) { return p.x > left; });
       G.signs = G.signs.filter(function (p) { return p.x > left; });
       if (x - G.s.startX > G.s.dist) G.s.dist = x - G.s.startX;
-      if (G.state === 'playing' || G.state === 'crashing') G.s.t += dt;
+      if (G.state === 'playing' || G.state === 'crashing') {
+        G.s.t += dt;
+        var rec = G.s.rec;
+        if (rec && G.s.t >= rec.next && rec.f.length < 18000) {
+          var bp = G.veh.body.getPosition();
+          rec.f.push(+bp.x.toFixed(2), +bp.y.toFixed(2), +G.veh.body.getAngle().toFixed(2));
+          rec.next += 0.1;
+        }
+      }
       if (G.state === 'playing' && G.s.finish && G.s.dist >= G.s.finish && !G.s.finished) reachFinish();
       if (G.state === 'playing') { milestones(); checkEnd(dt); }
       RR.Audio.updateEngine(G.veh.rpm, G.veh.throttle, G.state !== 'over' && G.veh.fuel > 0 && !G.veh.crashed);
@@ -370,6 +422,12 @@
     s.firstClear = s.level > lv;
     if (s.firstClear) D().levels[s.stage.id] = s.level;
     s.rewardGiven = s.firstClear ? s.reward : Math.round(s.reward / 4);
+    mission('level', 1);
+    s.prevBestTime = s.ghost ? s.ghost.t : 0;
+    if (!s.ghost || s.t < s.ghost.t) {
+      s.newBestTime = !!s.ghost;
+      Meta.saveGhost(s.ghostKey, { v: s.vdef.baseId || s.vdef.id, skin: RR.Save.skin(s.vdef.baseId || s.vdef.id).sel, o: D().selectedOutfit, t: +s.t.toFixed(2), f: s.rec.f });
+    }
     addCoins(s.rewardGiven); Web3.earn(s.rewardGiven);
     finalize();
     RR.Audio.stopEngine();
@@ -478,6 +536,7 @@
     });
     // other racers (online), then you
     if (G.s && G.s.mode === 'race') Net.drawGhosts(g, x0, x1, t);
+    if (G.s && G.s.ghost && G.state !== 'menu') drawBestGhost(x0, x1);
     if (G.veh) drawVehicle(G.veh);
     if (G.veh && G.s && G.s.mode === 'race') {
       var vp = G.veh.body.getPosition();
@@ -485,6 +544,38 @@
     }
     G.parts.draw(g);
     if (night) drawNightLighting(ppm, cx, cy);
+    if (G.s && G.s.event && G.s.event.mod === 'rain') drawRain(t);
+  }
+
+  function drawCar(gc, v, outfit, x, y, a, alpha) {
+    gc.save(); gc.globalAlpha = alpha;
+    gc.translate(x, y); gc.rotate(a);
+    if (!v.driverFront) RR.drawSprite(gc, Art.torso(v, outfit), 0, 0);
+    RR.drawSprite(gc, Art.body(v), 0, 0);
+    if (v.driverFront) RR.drawSprite(gc, Art.torso(v, outfit), 0, 0);
+    RR.drawSprite(gc, Art.head(outfit, v.headR, false), v.head[0], v.head[1]);
+    v.wheels.forEach(function (w) { RR.drawSprite(gc, Art.wheel(v, w.r), w.x, w.y, -x / w.r); });
+    gc.restore();
+  }
+  function drawBestGhost(x0, x1) {
+    var gh = G.s.ghost, f = gh.f, n = f.length / 3;
+    if (n < 2) return;
+    var u = G.s.t / 0.1, i = Math.min(n - 2, Math.floor(u)), k = Math.min(1, u - i);
+    if (u >= n - 1) { i = n - 2; k = 1; }
+    var x = RR.lerp(f[i * 3], f[i * 3 + 3], k), y = RR.lerp(f[i * 3 + 1], f[i * 3 + 4], k), a = RR.lerp(f[i * 3 + 2], f[i * 3 + 5], k);
+    if (x < x0 - 4 || x > x1 + 4) return;
+    drawCar(g, gh.vdef, byId(OUT, gh.o), x, y, a, 0.4);
+    nameTag('👻 ' + T('your_best'), x, y + 2.1, '#BFE7FF');
+  }
+  function drawRain(t) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.strokeStyle = 'rgba(200,220,255,0.45)'; g.lineWidth = 1.5 * dpr; g.beginPath();
+    for (var i = 0; i < 90; i++) {
+      var sx = ((i * 97.3 + t * 260) % (CW + 100)) - 50, sy = ((i * 53.7 + t * 900 * (0.8 + (i % 5) * 0.1)) % (CH + 60)) - 30;
+      g.moveTo(sx, sy); g.lineTo(sx - 6 * dpr, sy + 22 * dpr);
+    }
+    g.stroke();
+    g.fillStyle = 'rgba(40,60,90,0.12)'; g.fillRect(0, 0, CW, CH);
   }
 
   function drawBridges(st, x0, x1) {
@@ -559,6 +650,7 @@
 
   // ---- day / night
   function isNight() {
+    if (G.s && G.s.forceNight && G.state !== 'menu') return true;
     var m = D().settings.time || 'auto';
     if (m === 'night') return true;
     if (m === 'day') return false;
@@ -634,7 +726,7 @@
   var ui = $('ui'), ov = $('overlay'), hud = $('hud'), toasts = $('toasts');
   var current = null;
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function coinBadge() { return '<div class="coins"><img alt="" src="' + Art.coinIcon() + '"><span class="coinval">' + RR.fmt(D().coins) + '</span><small class="unit">NLT</small></div>'; }
+  function coinBadge() { return '<div class="coins"><img alt="" src="' + Art.coinIcon() + '"><span class="coinval">' + RR.fmt(D().coins) + '</span><small class="unit">' + esc(T('pts_unit')) + '</small></div>'; }
   function toast(text, color) {
     var el = document.createElement('div');
     el.className = 'toast'; el.textContent = text; el.style.color = color || '#fff';
@@ -663,12 +755,14 @@
       var st = byId(STG, D().selectedStage), v = byId(VEH, D().selectedVehicle), best = RR.Save.best(st.id);
       return '<div class="screen">' +
         '<div class="topbar"><div class="row" style="justify-content:flex-start"><button class="btn grey" data-a="howto" aria-label="' + esc(T('how_to_play')) + '">❓ ' + esc(T('help')) + '</button>' +
+        '<button class="btn gold badged" data-a="daily">📅 ' + esc(T('daily')) + (Meta.pending() ? '<i class="badge">' + Meta.pending() + '</i>' : '') + '</button>' +
         (RR.isApp ? '' : '<button class="btn green" data-a="getapp">📱 ' + esc(T('get_app')) + '</button>') + '</div>' + coinBadge() + '</div>' +
         '<div class="center">' +
         '<h1 class="title">RIDGE RUSH</h1><p class="tag outline">' + esc(T('tagline')) + '</p>' +
         '<div class="row"><button class="btn big green" data-a="play">▶ ' + esc(T('play')) + '</button></div>' +
         '<div class="row"><button class="btn orange" style="font-size:2.6rem" data-a="levels">🏁 ' + esc(T('levels')) + '</button>' +
-        '<button class="btn red" style="font-size:2.6rem" data-a="online">🌐 ' + esc(T('race_online')) + '</button></div>' +
+        '<button class="btn red" style="font-size:2.6rem" data-a="online">🌐 ' + esc(T('race_online')) + '</button>' +
+        '<button class="btn purple" style="font-size:2.6rem" data-a="event">🏆 ' + esc(T('event')) + '</button></div>' +
         '<p class="summary outline">' + esc(stageName(st)) + '  •  ' + esc(v.name) + (best > 0 ? '  •  ' + esc(T('best_m', RR.fmt(best))) : '') + '</p>' +
         '</div>' +
         '<div class="row menurow">' +
@@ -686,6 +780,7 @@
         h += '<div class="scard' + (s.id === sel ? ' sel' : '') + (un ? '' : ' locked') + '" data-a="pickstage" data-id="' + s.id + '">' +
           '<img alt="" src="' + Art.stagePreview(s) + '">' + (un ? '' : '<div class="lock">🔒</div>') +
           '<div class="nm">' + esc(stageName(s)) + '</div>' +
+          (s.recommend ? '<div class="rec">👍 ' + esc(T('best_with', byId(VEH, s.recommend).name)) + '</div>' : '') +
           (un ? '<div class="ds">' + esc(RR.Loc.or('stage.' + s.id + '.desc', '')) + '</div><div class="bt">' + (best > 0 ? esc(T('best_m', RR.fmt(best))) : esc(T('no_record'))) + '</div>'
               : '<div class="ds"></div><button class="btn orange" data-a="buystage" data-id="' + s.id + '"' + (D().coins >= s.unlockCost ? '' : ' disabled') + '>' + esc(T('unlock')) + ' ' + RR.fmt(s.unlockCost) + '</button>') +
           '</div>';
@@ -757,7 +852,7 @@
           '<div class="row"><a class="btn orange" href="https://metamask.app.link/dapp/' + esc(here) + '">🦊 MetaMask</a>' +
           '<a class="btn blue" href="https://go.cb-w.com/dapp?cb_url=' + encodeURIComponent(location.href) + '">🔵 Coinbase Wallet</a></div></div></div>';
       } else if (!m) {
-        body = '<div class="center"><div class="modal" style="max-width:66rem"><p class="summary">' + esc(T('w3_intro', c.nlt.symbol)) + '</p>' +
+        body = '<div class="center"><div class="modal" style="max-width:66rem"><p class="summary">' + esc(T('w3_intro', c.nlt.symbol)) + '</p>' + w3Explain(c) +
           '<button class="btn green" style="font-size:2.8rem" data-a="w3connect"' + (Web3.busy ? ' disabled' : '') + '>🔗 ' + esc(T('w3_connect')) + '</button>' +
           '<p class="credits">' + esc(Web3.busy || T('w3_free_sign')) + '</p></div></div>';
       } else {
@@ -778,7 +873,7 @@
           '<div class="line"><span>' + esc(T('w3_onchain', c.nlt.symbol)) + '</span><b>' + (m.nltBalance === null || m.nltBalance === undefined ? '…' : esc(Number(m.nltBalance).toLocaleString())) + '</b></div>' +
           '<div class="line"><span>' + esc(T('w3_earned')) + '</span><b>' + RR.fmt(m.earned) + '</b></div>' +
           '<div class="line total"><span>' + esc(T('w3_claimable', c.nlt.symbol)) + '</span><b>' + m.claimableTokens + '</b></div>' +
-          '<p class="credits">' + esc(T('w3_rules', cl.rate, cl.dailyCap, cl.min, c.nlt.symbol)) + '</p>' +
+          w3Explain(c) +
           (c.claims ? '<button class="btn green" style="font-size:2.4rem" data-a="w3claim"' + (canClaim ? '' : ' disabled') + '>🪂 ' + esc(T('w3_claim')) + '</button>' : '<p class="credits">' + esc(T('w3_claims_off')) + '</p>') +
           (Web3.busy ? '<p class="summary">⏳ ' + esc(Web3.busy) + '</p>' : '') + claims +
           '<div style="flex:1"></div><button class="btn grey mini" data-a="w3disconnect">' + esc(T('w3_disconnect')) + '</button></div>' +
@@ -787,6 +882,29 @@
       return '<div class="screen dim">' +
         '<div class="topbar"><button class="btn grey" data-a="back" data-to="menu">◀ ' + esc(T('back')) + '</button>' + coinBadge() + '</div>' +
         '<h2 class="header outline">🔗 WEB3' + (c ? ' · ' + esc(c.chainName) : '') + '</h2>' + body + '</div>';
+    },
+    event: function () {
+      var ev = Meta.event(), st = byId(STG, ev.stageId), b = Meta.Board.data, eb = D().eventBest;
+      var mine = eb && eb.week === ev.week ? eb.dist : 0, days = Math.max(0, (ev.endsAt - Date.now()) / 86400000);
+      var left = days >= 1 ? T('ends_days', Math.ceil(days)) : T('ends_hours', Math.max(1, Math.ceil(days * 24)));
+      var rows = '';
+      if (b && b.top.length) rows = b.top.map(function (r, i) {
+        return '<div class="line' + (r.me ? ' total' : '') + '"><span>' + (['🥇', '🥈', '🥉'][i] || '#' + (i + 1)) + ' ' + esc(r.name) + '</span><b>' + RR.fmt(r.dist) + ' m</b></div>';
+      }).join('') + (b.mine && b.mine.rank > b.top.length ? '<div class="line total"><span>#' + b.mine.rank + ' ' + esc(D().playerName || 'Pip') + '</span><b>' + RR.fmt(b.mine.dist) + ' m</b></div>' : '');
+      else rows = '<p class="credits">' + esc(Meta.Board.loading ? T('loading') : (b ? T('lb_empty') : T('lb_offline'))) + '</p>';
+      return '<div class="screen dim">' +
+        '<div class="topbar"><button class="btn grey" data-a="back" data-to="menu">◀ ' + esc(T('back')) + '</button>' + coinBadge() + '</div>' +
+        '<h2 class="header outline">🏆 ' + esc(T('weekly_event')) + '</h2>' +
+        '<div class="w3grid"><div class="panel">' +
+        '<div class="preview"><img alt="" src="' + Art.stagePreview(st) + '"></div>' +
+        '<div class="vname">' + esc(stageName(st)) + '</div>' +
+        '<div class="vdesc"><b>' + esc(T('mod_' + ev.mod)) + '</b><br>' + esc(T('mod_' + ev.mod + '_d')) + '</div>' +
+        '<div class="line"><span>' + esc(T('your_best')) + '</span><b>' + (mine ? RR.fmt(mine) + ' m' : '—') + '</b></div>' +
+        '<p class="credits">' + esc(T('event_rules')) + ' · ' + esc(left) + '</p>' +
+        '<label class="fld">' + esc(T('your_name')) + '<input id="pname" maxlength="14" autocomplete="nickname" value="' + esc(D().playerName || '') + '" placeholder="Pip"></label>' +
+        '<div style="flex:1"></div><button class="btn green" style="font-size:2.6rem" data-a="playevent">▶ ' + esc(T('play')) + '</button></div>' +
+        '<div class="panel"><div class="uptitle">' + esc(T('leaderboard')) + (b && b.players ? ' · ' + esc(T('n_players', b.players)) : '') + '</div>' +
+        (b && b.prize ? '<p class="credits" style="color:var(--gold)">🎁 ' + esc(b.prize) + '</p>' : '') + rows + '</div></div></div>';
     },
     levels: function () {
       var st = byId(STG, D().selectedStage); if (!stageUnlocked(st)) st = STG[0];
@@ -852,8 +970,13 @@
   function levelOpts(stage, n) {
     var h = 0; for (var i = 0; i < stage.id.length; i++) h = (h * 31 + stage.id.charCodeAt(i)) | 0;
     return { mode: 'level', stage: stage, level: n, seed: Math.abs(h) * 100 + n, finish: 400 + 150 * (n - 1),
-             diffBoost: 0.12 * (n - 1), fuelMul: 1 + 0.06 * (n - 1), reward: 100 * n };
+             diffBoost: 0.12 * (n - 1), fuelMul: 1 + 0.02 * (n - 1), reward: 100 * n };
   }
+  function w3Explain(c) {
+    var r = c.claim.rate;
+    return '<div class="explain"><b>❔ ' + esc(T('w3_what')) + '</b><span>' + esc(T('w3_explain', RR.fmt(100), RR.fmt(Math.round(100 * r * 100) / 100), c.nlt.symbol, RR.fmt(c.claim.dailyCap), RR.fmt(c.claim.min))) + '</span></div>';
+  }
+  function missionText(m) { return T(m.key, RR.fmt(m.target)); }
   function shopName(it) {
     if (it.kind === 'vehicle') return byId(VEH, it.ref).name;
     if (it.kind === 'character') return charName(byId(OUT, it.ref));
@@ -873,12 +996,45 @@
   }
 
   var OVERLAYS = {
+    daily: function () {
+      var dl = Meta.daily(), ready = Meta.giftReady(), claimed = ready ? Meta.nextStreak() - 1 : dl.streak, today = Meta.nextStreak(), cells = '';
+      for (var i = 1; i <= 7; i++) {
+        var isDone = i <= Math.min(claimed, 7) && !(ready && claimed >= 7), isToday = ready && i === Math.min(today, 7);
+        cells += '<div class="day' + (isDone ? ' done' : '') + (isToday ? ' today' : '') + '"><small>' + esc(T('day_n', i)) + '</small><b>' + (isDone ? '✔' : '🎁') + '</b><span>' + RR.fmt(Meta.GIFTS[i - 1]) + '</span></div>';
+      }
+      var ms = dl.missions.map(function (m, i) {
+        var pct = Math.round(Math.min(1, m.progress / m.target) * 100), ok = Meta.missionDone(m);
+        return '<div class="mission' + (m.claimed ? ' claimed' : '') + '"><div class="mt"><span>' + esc(missionText(m)) + '</span><small>' + RR.fmt(Math.floor(m.progress)) + ' / ' + RR.fmt(m.target) + '</small></div>' +
+          '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+          (m.claimed ? '<button class="btn grey mini" disabled>✔</button>' : '<button class="btn ' + (ok ? 'green' : 'card') + ' mini" data-a="claimmission" data-i="' + i + '"' + (ok ? '' : ' disabled') + '>+' + RR.fmt(m.reward) + '</button>') + '</div>';
+      }).join('');
+      return '<div class="screen dim"><div class="modal daily" style="min-width:60rem;max-width:80rem">' +
+        '<h2>📅 ' + esc(T('daily_title')) + '</h2>' +
+        '<div class="streak">' + cells + '</div>' +
+        (ready ? '<button class="btn green" style="font-size:2.4rem" data-a="claimgift">🎁 ' + esc(T('claim_gift', RR.fmt(Meta.giftAmount(today)))) + '</button>'
+               : '<p class="credits">' + esc(T('gift_tomorrow', dl.streak)) + '</p>') +
+        '<div class="uptitle">' + esc(T('missions')) + '</div>' + ms +
+        '<p class="credits">' + esc(T('missions_reset')) + '</p>' +
+        '<button class="btn grey" data-a="closeov">◀ ' + esc(T('back')) + '</button></div></div>';
+    },
+    cloud: function () {
+      var d = D();
+      return '<div class="screen dim"><div class="modal" style="min-width:52rem;max-width:72rem">' +
+        '<h2>☁️ ' + esc(T('cloud_save')) + '</h2>' +
+        '<p class="credits">' + esc(T('cloud_intro')) + '</p>' +
+        (d.cloudCode ? '<div class="bigcode">' + esc(d.cloudCode) + '</div><p class="credits">' + esc(T('cloud_keep')) + (d.cloudAt ? ' · ' + esc(T('cloud_saved_at', new Date(d.cloudAt).toLocaleString())) : '') + '</p>' : '') +
+        '<button class="btn green" data-a="cloudsave"' + (Meta.Cloud.busy ? ' disabled' : '') + '>⬆ ' + esc(T(d.cloudCode ? 'cloud_save_now' : 'cloud_turn_on')) + '</button>' +
+        '<div class="row"><input id="ccode" class="code" style="width:22rem" maxlength="12" placeholder="' + esc(T('code')) + '" autocapitalize="characters">' +
+        '<button class="btn orange" data-a="cloudload"' + (Meta.Cloud.busy ? ' disabled' : '') + '>⬇ ' + esc(T('cloud_load')) + '</button></div>' +
+        '<p class="credits">' + esc(T('cloud_load_warn')) + '</p>' +
+        '<button class="btn grey" data-a="closecloud">◀ ' + esc(T('back')) + '</button></div></div>';
+    },
     getApp: function () {
       return '<div class="screen dim"><div class="modal howto" style="min-width:56rem;max-width:72rem">' +
         '<h2>📱 ' + esc(T('get_app')) + '</h2>' +
         '<a class="btn green" style="font-size:2.6rem" href="/downloads/ridge-rush.apk" download="ridge-rush.apk">🤖 ' + esc(T('apk_download')) + '</a>' +
         '<p class="credits">' + esc(T('apk_steps')) + '</p>' +
-        '<div class="row"><span class="store">▶ Google Play · ' + esc(T('soon')) + '</span><span class="store"> App Store · ' + esc(T('soon')) + '</span></div>' +
+        '<div class="row"><span class="store">▶ Google Play · ' + esc(T('soon')) + '</span><span class="store">🍎 App Store · ' + esc(T('soon')) + '</span></div>' +
         '<p class="credits">' + esc(T('ios_note')) + '</p>' +
         '<button class="btn grey" data-a="closeov">◀ ' + esc(T('back')) + '</button></div></div>';
     },
@@ -909,6 +1065,7 @@
       return '<div class="screen dim"><div class="modal result" style="min-width:50rem">' +
         '<h2 style="color:var(--gold)">' + esc(T('level_complete', s.level)) + '</h2>' +
         '<div class="dist">🏁 ' + RR.fmt(s.finish) + ' m</div>' +
+        '<div class="' + (s.newBestTime ? 'nb' : 'best') + '">⏱ ' + fmtTime(s.t) + (s.newBestTime ? '  ' + esc(T('new_best_time')) : (s.prevBestTime ? '  ·  ' + esc(T('best')) + ' ' + fmtTime(Math.min(s.prevBestTime, s.t)) : '')) + '</div>' +
         '<div class="line"><span>' + esc(T('coins_collected')) + '</span><b>' + RR.fmt(s.coins) + '</b></div>' +
         '<div class="line"><span>' + esc(T('trick_bonus')) + '</span><b>' + RR.fmt(s.bonus) + '</b></div>' +
         '<div class="line"><span>' + esc(T('reward')) + (s.firstClear ? '' : ' (' + esc(T('replay')) + ')') + '</span><b>+' + RR.fmt(s.rewardGiven) + '</b></div>' +
@@ -961,20 +1118,26 @@
     over: function () {
       var s = G.s, key = { out_of_fuel: 'out_of_fuel', driver_down: 'driver_down', flipped: 'flipped' }[s.reason] || 'run_quit';
       var total = s.coins + s.bonus + s.doubledAmount;
+      var tip = s.reason === 'out_of_fuel' ? T('tip_fuel') : (s.reason === 'flipped' || s.reason === 'driver_down' ? T('tip_air') : '');
+      var chase = s.mode === 'endless' && !s.newBest && s.bestAfter > s.dist ? Math.ceil(s.bestAfter - s.dist) : 0;
+      var canContinue = !s.continued && s.mode !== 'event', b = Meta.Board.data;
+      var evLine = s.mode === 'event' ? '<div class="' + (s.eventBest ? 'nb' : 'best') + '">🏆 ' + esc(s.eventBest ? T('event_new_best') : T('your_best') + ' ' + RR.fmt((D().eventBest || {}).dist || 0) + ' m') +
+        (b && b.mine ? '  ·  ' + esc(T('weekly_rank', b.mine.rank)) : '') + '</div>' : '';
       return '<div class="screen dim"><div class="modal result" style="min-width:52rem">' +
         '<h2 style="color:' + (s.reason === 'out_of_fuel' ? 'var(--orange)' : 'var(--red)') + '">' + esc(T(key)) + '</h2>' +
         '<div class="dist">' + RR.fmt(s.dist) + ' m</div>' +
-        (s.newBest ? '<div class="nb">' + esc(T('new_best')) + '</div>' : '<div class="best">' + esc(T('best_m', RR.fmt(s.bestAfter))) + '</div>') +
+        (s.mode === 'event' ? evLine : s.newBest ? '<div class="nb">' + esc(T('new_best')) + '</div>' : '<div class="best">' + esc(T('best_m', RR.fmt(s.bestAfter))) + (chase ? '  ·  🎯 ' + esc(T('to_beat', RR.fmt(chase))) : '') + '</div>') +
         '<div class="line"><span>' + esc(T('coins_collected')) + '</span><b>' + RR.fmt(s.coins) + '</b></div>' +
         '<div class="line"><span>' + esc(T('trick_bonus')) + '</span><b>' + RR.fmt(s.bonus) + '</b></div>' +
         '<div class="line total"><span>' + esc(T('total')) + (s.doubled ? ' (x2)' : '') + '</span><b>' + RR.fmt(total) + '</b></div>' +
         '<div class="row">' +
-        (!s.continued ? '<button class="btn purple" data-a="continue">⛽ ' + esc(T('continue_fuel')) + '</button>' : '') +
+        (canContinue ? '<button class="btn purple" data-a="continue">⛽ ' + esc(T('continue_fuel')) + '</button>' : '') +
         (!s.doubled && s.coins + s.bonus > 0 ? '<button class="btn orange" data-a="double">⭐ ' + esc(T('double_coins')) + '</button>' : '') +
         '</div>' +
-        (!s.continued || !s.doubled ? '<div class="credits">' + esc(T('free_reward')) + (!s.continued ? ' • ' + esc(T('continue_desc')) : '') + '</div>' : '') +
-        '<div class="row"><button class="btn green" data-a="restart">↻ ' + esc(T('retry')) + '</button>' +
-        '<button class="btn blue" data-a="garagefromrun">⬆ ' + esc(T('upgrade_btn')) + '</button>' +
+        (canContinue || !s.doubled ? '<div class="credits">' + esc(T('free_reward')) + (canContinue ? ' • ' + esc(T('continue_desc')) : '') + (Web3.cfg && !s.doubled ? ' • ' + esc(T('x2_note')) : '') + '</div>' : '') +
+        (tip ? '<div class="tipline">💡 ' + esc(tip) + '</div>' : '') +
+        '<div class="row"><button class="btn green" data-a="restart">↻ ' + esc(chase ? T('beat_it') : T('retry')) + '</button>' +
+        '<button class="btn blue' + (s.reason === 'out_of_fuel' ? ' pulse' : '') + '" data-a="garagefromrun">⬆ ' + esc(T('upgrade_btn')) + '</button>' +
         '<button class="btn grey" data-a="quit">' + esc(T('quit_menu')) + '</button></div></div></div>';
     },
     settings: function () {
@@ -985,6 +1148,7 @@
         tog('sound', 'sound') + tog('music', 'music') + tog('vibration', 'vibration') +
         '<div class="srow"><span>' + esc(T('language')) + '</span><button class="btn blue" data-a="lang">' + esc(RR.Loc.names[RR.Loc.current]) + '</button></div>' +
         '<div class="srow"><span>' + esc(T('time_of_day')) + '</span><button class="btn purple" data-a="timeofday">' + { auto: '🕒 ', day: '☀️ ', night: '🌙 ' }[st.time || 'auto'] + esc(T('time_' + (st.time || 'auto'))) + '</button></div>' +
+        '<div class="srow"><span>☁️ ' + esc(T('cloud_save')) + '</span><button class="btn blue" data-a="cloud">' + esc(D().cloudCode ? T('on') : T('off')) + '</button></div>' +
         '<button class="btn blue" data-a="howto" style="font-size:1.6rem">❓ ' + esc(T('how_to_play')) + '</button>' +
         '<button class="btn red" data-a="reset" style="font-size:1.6rem">' + esc(T('reset_progress')) + '</button>' +
         '<div class="credits">' + esc(T('credits')) + '</div>' +
@@ -1003,18 +1167,32 @@
     hud.innerHTML =
       '<div class="tl"><div class="fuel"><img alt="" src="' + Art.fuelIcon() + '"><div class="bar"><i id="fuelbar"></i></div></div>' +
       '<div class="lowfuel" id="lowfuel">' + esc(T('low_fuel')) + '</div>' +
-      '<div class="hudcoins"><img alt="" src="' + Art.coinIcon() + '"><span id="hudcoins">0</span><small class="unit">NLT</small></div></div>' +
+      '<div class="hudcoins"><img alt="" src="' + Art.coinIcon() + '"><span id="hudcoins">0</span><small class="unit">' + esc(T('pts_unit')) + '</small></div></div>' +
       '<div class="dist outline"><b id="huddist">0 m</b><span id="hudbest"></span><em id="hudrace"></em></div>' +
       '<div id="countdown" class="countdown outline"></div>' +
+      '<div id="coach" class="coach"></div>' +
       '<button id="pause" data-a="pause" aria-label="Pause">❚❚</button>' +
       (G.s && G.s.mode === 'race' ? '<button id="micbtn" class="' + (Voice.on ? 'on' : '') + '" data-a="mic" aria-label="Microphone">' + (Voice.on ? '🎤' : '🔇') + '</button>' : '') +
       '<div class="pedal" id="brake">' + esc(T('brake')) + '</div><div class="pedal" id="gas">' + esc(T('gas')) + '</div>';
-    hudEls = { fuel: $('fuelbar'), low: $('lowfuel'), coins: $('hudcoins'), dist: $('huddist'), best: $('hudbest'), race: $('hudrace'), cd: $('countdown') };
+    hudEls = { fuel: $('fuelbar'), low: $('lowfuel'), coins: $('hudcoins'), dist: $('huddist'), best: $('hudbest'), race: $('hudrace'), cd: $('countdown'), coach: $('coach') };
     hudCache = { shown: 0 };
     bindPedal($('gas'), input.gasPtr);
     bindPedal($('brake'), input.brakePtr);
   }
   function hideHud() { hud.innerHTML = ''; hudEls = null; }
+  // first-run hints, shown while driving
+  function coach(dt) {
+    var c = G.coach, v = G.veh, msg = '';
+    if (!c || !hudEls) return;
+    var now = G.s.t;
+    if (G.state !== 'playing') msg = '';
+    else if (c.step === 0) { msg = T('coach_gas'); if (G.s.dist > 15) c.step = 1; }
+    else if (c.step === 1) { if (v.grounded === 0 && v.trick.time > 0.25) { c.step = 2; c.until = now + 5; } }
+    else if (c.step === 2) { msg = T('coach_air'); if (now > c.until) c.step = 3; }
+    else if (c.step === 3) { if (v.fuel / v.eff.fuel < 0.55) { c.step = 4; c.until = now + 5; } }
+    else if (c.step === 4) { msg = T('coach_fuel'); if (now > c.until) c.step = 5; }
+    if (c.msg !== msg) { c.msg = msg; hudEls.coach.textContent = msg; hudEls.coach.style.display = msg ? 'block' : 'none'; }
+  }
   function bindPedal(el, set) {
     var down = function (e) { e.preventDefault(); RR.Audio.ensure(); set[e.pointerId] = 1; el.classList.add('down'); try { el.setPointerCapture(e.pointerId); } catch (x) { } };
     var up = function (e) { delete set[e.pointerId]; if (!Object.keys(set).length) el.classList.remove('down'); };
@@ -1042,7 +1220,10 @@
     var extra = '';
     if (s.mode === 'level') extra = T('level_n', s.level) + ' · 🏁 ' + RR.fmt(Math.max(0, s.finish - d)) + ' m';
     else if (s.mode === 'race') extra = '#' + Net.myRank() + '/' + Net.count() + ' · 🏁 ' + RR.fmt(Math.max(0, s.finish - d)) + ' m';
+    if (s.mode === 'event' && !extra) extra = '🏆 ' + T('mod_' + s.event.mod) + (s.ghost ? ' · 👻 ' + RR.fmt(s.ghost.dist) + ' m' : '');
+    if (s.mode === 'level' && s.ghost) extra += ' · 👻 ' + fmtTime(s.ghost.t);
     if (hudCache.x !== extra) { hudCache.x = extra; hudEls.race.textContent = extra; }
+    coach(dt);
     var cd = Net.countdownText();
     if (hudCache.cd !== cd) { hudCache.cd = cd; hudEls.cd.textContent = cd; hudEls.cd.style.display = cd ? 'block' : 'none'; }
   }
@@ -1053,10 +1234,51 @@
     var id = el.dataset.id;
     if (a !== 'pickstage' && a !== 'pickveh') RR.Audio.play('click', 0.6);
     switch (a) {
-      case 'play': showScreen('stages'); break;
+      case 'play':
+        // very first time: straight into a drive on the first stage with the starter Jeep
+        if (!D().totalRuns) { D().selectedStage = 'meadow'; D().selectedVehicle = 'jeep'; save(); startRun({ mode: 'endless' }); }
+        else showScreen('stages');
+        break;
+      case 'daily': showOverlay('daily'); break;
+      case 'claimgift':
+        var gift = Meta.claimGift();
+        if (gift) { addCoins(gift); save(); RR.Audio.play('purchase'); toast('🎁 +' + RR.fmt(gift), '#FFD23F'); }
+        showOverlay('daily'); if (current === 'menu') showScreen('menu'); break;
+      case 'claimmission':
+        var mr = Meta.claimMission(+el.dataset.i);
+        if (mr) { addCoins(mr); save(); Web3.earn(mr); RR.Audio.play('purchase'); toast('✅ +' + RR.fmt(mr), '#4CC264'); }
+        showOverlay('daily'); if (current === 'menu') showScreen('menu'); break;
+      case 'event': if (G.state === 'menu') enterMenuWorld(byId(STG, Meta.event().stageId)); showScreen('event'); Meta.Board.load(function () { if (current === 'event') showScreen('event'); }); break;
+      case 'playevent':
+        var en = ($('pname') && $('pname').value || '').trim().replace(/[<>]/g, '').slice(0, 14);
+        if (en) { D().playerName = en; save(); }
+        startRun(Meta.eventOpts(Meta.event())); break;
+      case 'cloud': settingsReturn = ov.dataset.name || null; showOverlay('cloud'); break;
+      case 'closecloud': if (settingsReturn) { showOverlay(settingsReturn); settingsReturn = null; } else hideOverlay(); break;
+      case 'cloudsave':
+        Meta.Cloud.busy = true; showOverlay('cloud');
+        Meta.Cloud.upload().then(function (j) {
+          Meta.Cloud.busy = false;
+          toast(j.code ? '☁️ ' + T('cloud_saved') : T('net_error'), j.code ? '#4CC264' : '#E5484D');
+          if (ov.dataset.name === 'cloud') showOverlay('cloud');
+        }).catch(function () { Meta.Cloud.busy = false; toast(T('net_error'), '#E5484D'); if (ov.dataset.name === 'cloud') showOverlay('cloud'); });
+        break;
+      case 'cloudload':
+        var cc = ($('ccode') && $('ccode').value || '').trim();
+        if (cc.replace(/[^A-Za-z0-9]/g, '').length !== 10) { toast(T('enter_code'), '#E5484D'); break; }
+        if (performance.now() > resetArmed) { resetArmed = performance.now() + 4000; toast(T('cloud_confirm'), '#F5A623'); break; }
+        resetArmed = 0; Meta.Cloud.busy = true; showOverlay('cloud'); $('ccode') && ($('ccode').value = cc);
+        Meta.Cloud.download(cc).then(function (j) {
+          Meta.Cloud.busy = false;
+          if (j.ok) { RR.Loc.init(); toast('☁️ ' + T('cloud_loaded'), '#4CC264'); hideOverlay(); settingsReturn = null; leaveRun('menu'); }
+          else { toast(T(j.error === 'no_save' ? 'cloud_not_found' : 'net_error'), '#E5484D'); showOverlay('cloud'); }
+        }).catch(function () { Meta.Cloud.busy = false; toast(T('net_error'), '#E5484D'); showOverlay('cloud'); });
+        break;
       case 'garage': showScreen('garage'); break;
       case 'driver': showScreen('driver'); break;
-      case 'back': case 'go': showScreen(el.dataset.to); break;
+      case 'back': case 'go':
+        if (current === 'event' && G.state === 'menu') enterMenuWorld(byId(STG, D().selectedStage));
+        showScreen(el.dataset.to); break;
       case 'settings': settingsReturn = ov.dataset.name || null; showOverlay('settings'); break;
       case 'closesettings': if (settingsReturn) showOverlay(settingsReturn); else hideOverlay(); refresh(); break;
       case 'pickstage':
@@ -1550,7 +1772,9 @@
       var finished = me >= 0 && !list[me].dnf && list[me].time;
       this.myRankFinal = me >= 0 ? me + 1 : 0;
       this.rewardGiven = finished ? (RANK_REWARD[me] || DNF_REWARD) : DNF_REWARD;
-      addCoins(this.rewardGiven); save();
+      addCoins(this.rewardGiven);
+      if (finished) mission('race', 1);
+      save();
       if (finished && me === 0) RR.Audio.play('purchase');
       this.room = null;
       Voice.closeAll(true);
@@ -1576,15 +1800,8 @@
         gh.a += da * 0.2;
         if (gh.x < x0 - 4 || gh.x > x1 + 4) continue;
         var v = gh.vdef;
-        gc.save(); gc.globalAlpha = 0.6;
-        gc.translate(gh.x, gh.y); gc.rotate(gh.a);
-        if (!v.driverFront) RR.drawSprite(gc, Art.torso(v, gh.outfit), 0, 0);
-        RR.drawSprite(gc, Art.body(v), 0, 0);
-        if (v.driverFront) RR.drawSprite(gc, Art.torso(v, gh.outfit), 0, 0);
-        RR.drawSprite(gc, Art.head(gh.outfit, v.headR, false), v.head[0], v.head[1]);
-        v.wheels.forEach(function (w) { RR.drawSprite(gc, Art.wheel(v, w.r), w.x, w.y, -gh.x / w.r); });
-        gc.restore();
-        nameTag(gh.name + (gh.finished ? ' 🏁' + gh.finished : ''), gh.x, gh.y + 2.1, '#FFFFFF');
+        drawCar(gc, v, gh.outfit, gh.x, gh.y, gh.a, 0.6);
+        nameTag((gh.bot ? '🤖 ' : '') + gh.name + (gh.finished ? ' 🏁' + gh.finished : ''), gh.x, gh.y + 2.1, gh.bot ? '#C9D3E0' : '#FFFFFF');
       }
     }
   };
@@ -1597,11 +1814,13 @@
   $('rotate-text').textContent = T('rotate');
   enterMenuWorld(G.stage);
   Web3.init();
+  Meta.ice(function (list) { Voice.ice = list; });
   requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); });
   setTimeout(function () {
-    var sp = $('splash'); sp.style.opacity = '0';
+    var sp = $('splash'); sp.style.opacity = '0'; sp.style.pointerEvents = 'none';   // never block taps while fading
     setTimeout(function () { sp.parentNode.removeChild(sp); }, 450);
     showScreen('menu');
+    if (D().totalRuns > 0 && Meta.giftReady()) showOverlay('daily');
   }, 1800);
 
   // Android app Back button: returns true when the game handled it, false on the main menu (app goes to background)
@@ -1611,6 +1830,7 @@
     if (o) {
       if (o === 'pause') resume();
       else if (o === 'settings') action('closesettings', document.body);
+      else if (o === 'cloud') action('closecloud', document.body);
       else if (o === 'over' || o === 'levelDone' || o === 'raceResults' || o === 'raceWait') leaveRun('menu');
       else hideOverlay();
       return true;

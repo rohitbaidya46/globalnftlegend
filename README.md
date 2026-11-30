@@ -203,6 +203,35 @@ It asks for the domain and an email address, then builds the game and the online
 sudo bash /opt/globalnftlegend/deploy/update.sh
 ```
 
+### Daily rewards, missions, weekly event, ghosts, cloud save
+
+These work on the web version with no setup:
+
+- **Daily gift + login streak:** 100 → 150 → 200 → 300 → 400 → 500 → 1,000 points; missing a day restarts the streak.
+  The gift is game points only (not reported for token claims).
+- **3 daily missions** (drive, flips, fuel cans, air time, levels, races, the event), new every midnight.
+- **Weekly event:** every player drives the same track that week (stage + a twist: rain, low gravity,
+  gold rush, big hills or night). Distances go on a leaderboard (top 20 shown, stored in the
+  `race_data` volume). No free-refuel continues in the event. To show a prize line, add for example
+  `LB_PRIZE=Top 10 each week win 100 NLT` to `deploy/.env` and run `update.sh` (prizes are sent by you).
+- **Ghosts:** your best run in each level and in the event races along with you.
+- **Cloud save:** Settings → Cloud save gives a 10-character code. Enter it on another phone to load
+  the progress. It re-saves after each run. Saves are stored in the `race_data` volume.
+- **Online races:** quick race waits 8 s (set `QUICK_WAIT` in `deploy/.env`), bots are marked 🤖 and make
+  mistakes, the server limits how fast anyone can move (45 m/s) and times the finish with its own clock.
+
+### Voice chat relay (TURN), recommended
+
+Voice chat connects phones directly. On some mobile networks that fails, so run once:
+
+```bash
+sudo bash /opt/globalnftlegend/deploy/turn-setup.sh
+```
+
+It starts a coturn relay in Docker (ports 3478 and UDP 49160-49200; open them in your VPS
+provider's firewall too) and saves `TURN_URLS`, `TURN_USER`, `TURN_PASS` in `deploy/.env`.
+You can also use any TURN service by putting its details in those three settings.
+
 ### Web3: wallets, Creator Shop and NLT airdrop
 
 Web3 is off until you run this on the VPS:
@@ -223,6 +252,7 @@ for gas; it can only pay out what you put in it. Your own wallets' keys are neve
   recipient, right sender, enough ETH, success, used only once) before unlocking the item.
   Set prices in `deploy/.env` with `SHOP_PRICES='{"veh:monster":"0.002","stage:moonbase":"off"}'`.
 - **Airdrop:** NLT Points earned while signed in can be claimed as real NLT tokens.
+  The x2 button and the daily gift are game-only and are never reported for claims.
   Online race rewards are credited by the server itself.
   The defaults are `CLAIM_RATE=0.1` (10 points = 1 NLT), `CLAIM_DAILY_CAP=200` NLT per wallet per day,
   `CLAIM_MIN=10`, and `EARN_DAILY_CAP=5000` points.
@@ -332,6 +362,5 @@ entry to `Language` and `LanguageNames`. For non-Latin scripts, also assign a fo
 
 ## Roadmap ideas
 - Ragdoll driver on crash, fuel gauge needle and speedometer
-- Daily challenges with fixed seeds, achievements and leaderboards (Play Games)
-- Cloud save provider implementation
+- Achievements and Play Games sign-in for the Android app
 - More stages and vehicles (it's just new ScriptableObjects plus a `VehicleShape` art case)

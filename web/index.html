@@ -208,6 +208,28 @@
     .shop { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
     .shopit { background: var(--card); border-radius: 1rem; padding: .5rem .8rem; display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: 1.4rem; font-weight: 700; }
     a.btn { text-decoration: none; }
+    /* daily rewards, missions, event, hints */
+    .btn.badged { position: relative; }
+    .btn .badge { position: absolute; top: -.7rem; right: -.7rem; background: var(--red); color: #fff; font-style: normal; font-size: 1.3rem; min-width: 2.3rem; height: 2.3rem;
+                  border-radius: 1.2rem; display: flex; align-items: center; justify-content: center; padding: 0 .5rem; text-shadow: none; animation: wob .9s ease-in-out infinite; }
+    .scard .rec { font-size: 1.25rem; color: #BFE7FF; text-align: center; font-weight: 700; }
+    .explain { background: rgba(255,255,255,.06); border-radius: 1rem; padding: .8rem 1rem; font-size: 1.4rem; display: flex; flex-direction: column; gap: .3rem; text-align: left; }
+    .explain b { color: var(--gold); }
+    .streak { display: grid; grid-template-columns: repeat(7, 1fr); gap: .6rem; }
+    .day { background: var(--card); border-radius: 1rem; padding: .5rem .2rem; display: flex; flex-direction: column; align-items: center; gap: .1rem; border: .25rem solid transparent; font-weight: 800; }
+    .day small { font-size: 1.1rem; opacity: .8; } .day b { font-size: 2.2rem; } .day span { font-size: 1.3rem; color: var(--gold); }
+    .day.done { opacity: .55; } .day.today { border-color: var(--gold); animation: wob 1s ease-in-out infinite; }
+    .mission { background: var(--card); border-radius: 1rem; padding: .5rem .9rem; display: grid; grid-template-columns: 1fr auto; gap: .3rem 1rem; align-items: center; }
+    .mission .mt { display: flex; justify-content: space-between; gap: 1rem; font-size: 1.6rem; font-weight: 700; }
+    .mission .mt small { color: var(--gold); white-space: nowrap; }
+    .mission .bar { grid-column: 1; height: 1rem; } .mission .bar > i { background: var(--green); }
+    .mission .btn { grid-row: 1 / span 2; grid-column: 2; min-width: 8rem; font-size: 1.5rem; }
+    .mission.claimed { opacity: .5; }
+    .modal .bigcode { font-size: 3.4rem; font-weight: 900; text-align: center; user-select: text; -webkit-user-select: text; }
+    .tipline { font-size: 1.6rem; background: rgba(245,166,35,.15); border-radius: 1rem; padding: .5rem 1rem; text-align: center; }
+    .btn.pulse { animation: pulse 1.2s ease-in-out infinite; }
+    .coach { display: none; position: absolute; top: 24%; left: 50%; transform: translateX(-50%); max-width: 80%; background: rgba(0,0,0,.6); color: #fff;
+             border-radius: 1.4rem; padding: .8rem 1.8rem; font-size: 2.2rem; font-weight: 900; text-align: center; pointer-events: none; animation: pop .25s ease-out; }
     /* HUD */
     #hud .tl { position: absolute; left: max(1.6rem, env(safe-area-inset-left)); top: max(1.4rem, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: .8rem; pointer-events: none; }
     .fuel { background: rgba(0,0,0,.4); border-radius: 1.3rem; padding: .5rem 1rem .5rem .5rem; display: flex; align-items: center; gap: .8rem; width: 26rem; }
@@ -266,6 +288,7 @@
       .menurow { flex-wrap: nowrap; gap: .8rem; }
       .menurow .btn { font-size: 1.6rem; padding: .7rem 1.1rem; }
       .tip { font-size: 1.4rem; } .tip b { font-size: 1.6rem; } .tip .ti { font-size: 2.6rem; }
+      .day b { font-size: 1.8rem; } .mission .mt { font-size: 1.4rem; } .coach { font-size: 1.9rem; }
     }
   </style>
 </head>
@@ -284,13 +307,15 @@
       <p><a href="/about.html" style="color:#FFD23F">About the game, how to play and FAQ</a></p>
     </div>
   </noscript>
-  <script src="js/planck.min.js"></script>
-  <script src="js/loc.js"></script>
-  <script src="js/data.js"></script>
-  <script src="js/core.js"></script>
-  <script src="js/terrain.js"></script>
-  <script src="js/art.js"></script>
-  <script src="js/world.js"></script>
-  <script src="js/game.js"></script>
+  <script src="js/planck.min.js?v=2"></script>
+  <script src="js/loc.js?v=2"></script>
+  <script src="js/loc2.js?v=2"></script>
+  <script src="js/data.js?v=2"></script>
+  <script src="js/core.js?v=2"></script>
+  <script src="js/meta.js?v=2"></script>
+  <script src="js/terrain.js?v=2"></script>
+  <script src="js/art.js?v=2"></script>
+  <script src="js/world.js?v=2"></script>
+  <script src="js/game.js?v=2"></script>
 </body>
 </html>

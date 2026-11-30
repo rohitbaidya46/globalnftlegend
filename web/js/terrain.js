@@ -32,7 +32,22 @@
     }
     h *= diff;
     h += this.feature(px, diff);
-    return h * blend + s.uphill * px;
+    return h * blend + s.uphill * px + this.intro(px);
+  };
+
+  // Hand-placed teaching features near the start (stage.intro): ramps with a sharp lip, and hills.
+  TerrainMath.prototype.intro = function (x) {
+    var list = this.stage.intro;
+    if (!list || this.boost > 0) return 0;   // endless runs, races and level 1 only
+    var h = 0;
+    for (var i = 0; i < list.length; i++) {
+      var k = list[i], d = x - k.x;
+      if (k.kind === 'kick') {
+        if (d > -k.len && d < 0) h += k.h * RR.smooth01((d + k.len) / k.len);
+        else if (d >= 0 && d < 1.6) h += k.h * (1 - RR.smooth01(d / 1.6));
+      } else if (Math.abs(d) < k.w * 3) h += k.h * Math.exp(-(d / k.w) * (d / k.w));
+    }
+    return h;
   };
 
   TerrainMath.prototype.feature = function (x, diff) {

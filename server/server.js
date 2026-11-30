@@ -42,7 +42,7 @@ function code4() {
 }
 function send(p, msg) { if (!p.bot && p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
 function broadcast(room, msg) { const s = JSON.stringify(msg); for (const p of room.players) if (!p.bot && p.ws.readyState === 1) p.ws.send(s); }
-const publicPlayer = p => ({ id: p.id, name: p.name, vehicle: p.vehicle, skin: p.skin, outfit: p.outfit, bot: !!p.bot });
+const publicPlayer = p => ({ id: p.id, name: p.name, vehicle: p.vehicle, skin: p.skin, outfit: p.outfit, bot: !!p.bot, mic: !!p.mic });
 const humans = room => room.players.filter(p => !p.bot);
 
 function lobbyUpdate(room, onlyIfChanged) {
@@ -219,6 +219,19 @@ function onMessage(p, m) {
       if (p.room && p.room.private && p.room.hostId === p.id && p.room.phase === 'lobby') startRace(p.room);
       break;
     case 'leave': leave(p); break;
+    case 'rtc': {
+      // voice chat signalling: relay WebRTC offers/answers/candidates between humans in the same room
+      const room = p.room;
+      if (!room || typeof m.to !== 'string' || !m.data || JSON.stringify(m.data).length > 12000) break;
+      const to = room.players.find(x => x.id === m.to && !x.bot && !x.left);
+      if (to) send(to, { t: 'rtc', from: p.id, data: m.data });
+      break;
+    }
+    case 'mic':
+      p.mic = !!m.on;
+      if (p.room && p.room.phase === 'lobby') lobbyUpdate(p.room);
+      else if (p.room) broadcast(p.room, { t: 'mic', id: p.id, on: p.mic });
+      break;
     case 's':
       if (p.room && p.room.phase === 'race' && !p.finished && !p.dnf) {
         p.x = num(m.x, -50, 5000); p.y = num(m.y, -2000, 2000); p.a = num(m.a, -1e4, 1e4); p.d = num(m.d, 0, 5000);
@@ -249,7 +262,7 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16384 });
 wss.on('connection', ws => {
   const p = { id: 'p' + nextId++, ws, name: 'Racer', room: null, lastSeen: Date.now() };
   ws.isAlive = true;

@@ -1063,5 +1063,194 @@ window.RR_LOC = {
 "Salle pleine ou course en cours",
 "Raum voll oder Rennen läuft",
 "Sala cheia ou já correndo"
+],
+"mic_on": [
+"Mic on",
+"Micro activado",
+"Micro activé",
+"Mikro an",
+"Microfone ligado"
+],
+"mic_off": [
+"Mic off",
+"Micro apagado",
+"Micro coupé",
+"Mikro aus",
+"Microfone desligado"
+],
+"mute": [
+"Mute",
+"Silenciar",
+"Couper",
+"Stumm",
+"Silenciar"
+],
+"unmute": [
+"Unmute",
+"Activar sonido",
+"Réactiver",
+"Ton an",
+"Ativar som"
+],
+"muted": [
+"Player muted",
+"Jugador silenciado",
+"Joueur coupé",
+"Spieler stumm",
+"Jogador silenciado"
+],
+"unmuted": [
+"Player unmuted",
+"Sonido activado",
+"Son réactivé",
+"Ton an",
+"Som ativado"
+],
+"mic_denied": [
+"Microphone permission was blocked. Allow it in your browser settings.",
+"Permiso de micrófono bloqueado. Actívalo en el navegador.",
+"Micro bloqué. Autorise-le dans le navigateur.",
+"Mikrofon blockiert. Erlaube es im Browser.",
+"Microfone bloqueado. Permita no navegador."
+],
+"mic_unsupported": [
+"Voice chat is not supported in this browser",
+"Chat de voz no compatible con este navegador",
+"Chat vocal non pris en charge",
+"Sprachchat wird nicht unterstützt",
+"Chat de voz não suportado"
+],
+"time_of_day": [
+"Day / Night",
+"Día / Noche",
+"Jour / Nuit",
+"Tag / Nacht",
+"Dia / Noite"
+],
+"time_auto": [
+"Auto",
+"Auto",
+"Auto",
+"Auto",
+"Auto"
+],
+"time_day": [
+"Day",
+"Día",
+"Jour",
+"Tag",
+"Dia"
+],
+"time_night": [
+"Night",
+"Noche",
+"Nuit",
+"Nacht",
+"Noite"
+],
+"help": [
+"HELP",
+"AYUDA",
+"AIDE",
+"HILFE",
+"AJUDA"
+],
+"how_to_play": [
+"How to play",
+"Cómo jugar",
+"Comment jouer",
+"So wird gespielt",
+"Como jogar"
+],
+"got_it": [
+"GOT IT, LET'S DRIVE!",
+"¡ENTENDIDO, A CONDUCIR!",
+"COMPRIS, EN ROUTE !",
+"VERSTANDEN, LOS!",
+"ENTENDI, VAMOS!"
+],
+"help_gas_t": [
+"Gas pedal (right)",
+"Acelerador (derecha)",
+"Accélérateur (droite)",
+"Gaspedal (rechts)",
+"Acelerador (direita)"
+],
+"help_gas": [
+"Hold to drive forward. Don't floor it on steep hills or you'll flip.",
+"Mantén para avanzar. No aceleres a fondo en cuestas o volcarás.",
+"Maintiens pour avancer. Doucement dans les côtes ou tu te retournes.",
+"Halten zum Fahren. Am Hang nicht Vollgas, sonst überschlägst du dich.",
+"Segure para andar. Sem exagerar nas subidas, ou você capota."
+],
+"help_brake_t": [
+"Brake pedal (left)",
+"Freno (izquierda)",
+"Frein (gauche)",
+"Bremse (links)",
+"Freio (esquerda)"
+],
+"help_brake": [
+"Slows you down, then reverses.",
+"Frena y luego va marcha atrás.",
+"Freine, puis recule.",
+"Bremst, dann rückwärts.",
+"Freia e depois dá ré."
+],
+"help_air_t": [
+"In the air",
+"En el aire",
+"En l'air",
+"In der Luft",
+"No ar"
+],
+"help_air": [
+"Gas tilts you back, brake tilts you forward. Land on your wheels!",
+"Acelerador inclina atrás, freno adelante. ¡Aterriza sobre las ruedas!",
+"Accélérer bascule en arrière, freiner en avant. Atterris sur tes roues !",
+"Gas kippt nach hinten, Bremse nach vorn. Auf den Rädern landen!",
+"Acelerador inclina para trás, freio para frente. Aterrisse nas rodas!"
+],
+"help_fuel_t": [
+"Fuel",
+"Combustible",
+"Carburant",
+"Sprit",
+"Combustível"
+],
+"help_fuel": [
+"Grab red fuel cans before the tank runs dry.",
+"Coge bidones rojos antes de quedarte sin combustible.",
+"Attrape les bidons rouges avant la panne.",
+"Sammle rote Kanister, bevor der Tank leer ist.",
+"Pegue galões vermelhos antes de acabar."
+],
+"help_coins_t": [
+"NLT Points",
+"NLT Points",
+"NLT Points",
+"NLT Points",
+"NLT Points"
+],
+"help_coins": [
+"Collect them and earn more with air time and flips. Spend them on upgrades.",
+"Recógelos y gana más con saltos y mortales. Gástalos en mejoras.",
+"Ramasse-les, gagne-en plus avec les sauts et figures. Dépense-les en améliorations.",
+"Sammle sie, mehr gibt es für Sprünge und Saltos. Gib sie für Upgrades aus.",
+"Colete e ganhe mais com saltos e mortais. Use em melhorias."
+],
+"help_head_t": [
+"Watch your head",
+"Cuida tu cabeza",
+"Attention à la tête",
+"Pass auf den Kopf auf",
+"Cuidado com a cabeça"
+],
+"help_head": [
+"If the driver's head hits the ground, the run ends.",
+"Si la cabeza toca el suelo, se acaba la partida.",
+"Si la tête touche le sol, la course est finie.",
+"Berührt der Kopf den Boden, ist die Fahrt vorbei.",
+"Se a cabeça bater no chão, a corrida acaba."
 ]
 };

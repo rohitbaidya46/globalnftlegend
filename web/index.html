@@ -128,6 +128,15 @@
     .sw { width: 4.4rem; height: 4.4rem; border-radius: 50%; border: .3rem solid rgba(255,255,255,.25); cursor: pointer; position: relative; padding: 0; }
     .sw.on { border-color: var(--gold); box-shadow: 0 0 0 .2rem var(--gold); }
     .sw small { position: absolute; left: 50%; bottom: -1.5rem; transform: translateX(-50%); font-size: 1.1rem; color: var(--gold); font-weight: 800; white-space: nowrap; }
+    .btn.mini { font-size: 1.3rem; padding: .4rem .9rem; border-radius: .9rem; }
+    .howto .tips { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem 2rem; }
+    .tip { display: flex; gap: 1rem; align-items: flex-start; font-size: 1.6rem; }
+    .tip .ti { font-size: 3.2rem; line-height: 1; }
+    .tip b { display: block; font-size: 1.9rem; color: var(--gold); }
+    .tip span { opacity: .9; }
+    #micbtn { position: absolute; right: max(9rem, calc(env(safe-area-inset-right) + 7.4rem)); top: max(1.4rem, env(safe-area-inset-top)); width: 6rem; height: 6rem; border-radius: 1.4rem;
+              background: rgba(0,0,0,.45); border: 0; color: #fff; font-size: 2.8rem; }
+    #micbtn.on { background: rgba(76,194,100,.85); }
     /* HUD */
     #hud .tl { position: absolute; left: max(1.6rem, env(safe-area-inset-left)); top: max(1.4rem, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: .8rem; pointer-events: none; }
     .fuel { background: rgba(0,0,0,.4); border-radius: 1.3rem; padding: .5rem 1rem .5rem .5rem; display: flex; align-items: center; gap: .8rem; width: 26rem; }
@@ -183,6 +192,7 @@
       .pedal { width: 15rem; height: 17rem; }
       .slot img { width: 6rem; height: 6rem; }
       .lvl b { font-size: 2.6rem; }
+      .tip { font-size: 1.4rem; } .tip b { font-size: 1.6rem; } .tip .ti { font-size: 2.6rem; }
     }
   </style>
 </head>

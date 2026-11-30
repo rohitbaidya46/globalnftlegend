@@ -95,6 +95,7 @@
     showHud();
     hideOverlay();
     showScreen(null);
+    if (!D().seenHelp && G.s.mode !== 'race') { G.state = 'paused'; showOverlay('howto'); }
   }
 
   function cleanupRun() {
@@ -412,16 +413,19 @@
   function render(t) {
     var st = G.stage, c = G.cam;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    if (!skyCache || skyCache.id !== st.id) {
-      var grd = g.createLinearGradient(0, 0, 0, CH); grd.addColorStop(0, st.sky[0]); grd.addColorStop(1, st.sky[1]);
-      skyCache = { id: st.id, grd: grd };
+    var night = isNight();
+    if (!skyCache || skyCache.id !== st.id + night) {
+      var grd = g.createLinearGradient(0, 0, 0, CH);
+      grd.addColorStop(0, night ? RR.mix(st.sky[0], '#060A1C', 0.85) : st.sky[0]);
+      grd.addColorStop(1, night ? RR.mix(st.sky[1], '#1B2350', 0.8) : st.sky[1]);
+      skyCache = { id: st.id + night, grd: grd };
       var r = RR.rng(7); stars = []; for (var i = 0; i < 90; i++) stars.push([r(), r() * 0.7, 0.4 + r() * 0.6]);
     }
     g.fillStyle = skyCache.grd; g.fillRect(0, 0, CW, CH);
-    if (st.stars) { for (var s = 0; s < stars.length; s++) { g.globalAlpha = stars[s][2]; g.fillStyle = '#FFF'; g.fillRect(stars[s][0] * CW, stars[s][1] * CH, 2 * dpr, 2 * dpr); } g.globalAlpha = 1; }
-    drawSkyBody(st, CW * 0.82, CH * 0.2, CH * 0.075);
-    drawHills(st.hills[0], 0.1, 0.58, 0.12, 1.3, 0.6, c);
-    drawHills(st.hills[1], 0.25, 0.7, 0.1, 2.2, 1.0, c);
+    if (st.stars || night) { for (var s = 0; s < stars.length; s++) { g.globalAlpha = stars[s][2]; g.fillStyle = '#FFF'; g.fillRect(stars[s][0] * CW, stars[s][1] * CH, 2 * dpr, 2 * dpr); } g.globalAlpha = 1; }
+    if (night && st.skyBody !== 'planet') drawMoon(CW * 0.82, CH * 0.2, CH * 0.06); else drawSkyBody(st, CW * 0.82, CH * 0.2, CH * 0.075);
+    drawHills(night ? RR.mix(st.hills[0], '#0E1630', 0.62) : st.hills[0], 0.1, 0.58, 0.12, 1.3, 0.6, c);
+    drawHills(night ? RR.mix(st.hills[1], '#0E1630', 0.55) : st.hills[1], 0.25, 0.7, 0.1, 2.2, 1.0, c);
 
     var sx = c.shake > 0 ? (Math.random() - 0.5) * c.shake * 2 : 0, sy = c.shake > 0 ? (Math.random() - 0.5) * c.shake * 2 : 0;
     var ppm = CH / (2 * c.size), cx = c.x + sx, cy = c.y + sy;
@@ -480,6 +484,7 @@
       nameTag(Net.myName(), vp.x, vp.y + 2.1, '#FFD23F');
     }
     G.parts.draw(g);
+    if (night) drawNightLighting(ppm, cx, cy);
   }
 
   function drawBridges(st, x0, x1) {
@@ -552,6 +557,54 @@
     }
   }
 
+  // ---- day / night
+  function isNight() {
+    var m = D().settings.time || 'auto';
+    if (m === 'night') return true;
+    if (m === 'day') return false;
+    var h = new Date().getHours();
+    return h >= 19 || h < 6;
+  }
+  function drawMoon(x, y, r) {
+    g.fillStyle = 'rgba(255,250,220,0.12)'; g.beginPath(); g.arc(x, y, r * 1.8, 0, 7); g.fill();
+    g.fillStyle = '#F4EFD6'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    g.fillStyle = 'rgba(180,175,150,0.45)';
+    [[-0.3, -0.2, 0.22], [0.35, 0.1, 0.16], [-0.05, 0.4, 0.12]].forEach(function (k) { g.beginPath(); g.arc(x + k[0] * r, y + k[1] * r, k[2] * r, 0, 7); g.fill(); });
+  }
+  // Darken the world, then add the headlight beam and glows with additive light.
+  function drawNightLighting(ppm, cx, cy) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = 'rgba(6,10,32,0.48)'; g.fillRect(0, 0, CW, CH);
+    var toScreen = function (x, y) { return [CW / 2 + (x - cx) * ppm, CH / 2 - (y - cy) * ppm]; };
+    g.save(); g.globalCompositeOperation = 'lighter';
+    var cars = [];
+    if (G.veh) { var b = G.veh.body, p = b.getPosition(); cars.push({ x: p.x, y: p.y, a: b.getAngle(), v: G.veh.v, on: G.veh.fuel > 0 && !G.veh.crashed }); }
+    if (G.s && G.s.mode === 'race') for (var k in Net.ghosts) { var gh = Net.ghosts[k]; if (gh.seen) cars.push({ x: gh.x, y: gh.y, a: gh.a, v: gh.vdef, on: true }); }
+    cars.forEach(function (car) {
+      if (!car.on) return;
+      var fx = Math.max.apply(null, car.v.outline.map(function (q) { return q[0]; })) - 0.05, fy = 0.05;
+      var ca = Math.cos(car.a), sa = Math.sin(car.a);
+      var o = toScreen(car.x + fx * ca - fy * sa, car.y + fx * sa + fy * ca);
+      var len = 11 * ppm, spread = 0.32, dir = -car.a;
+      var grd = g.createRadialGradient(o[0], o[1], 0, o[0], o[1], len);
+      grd.addColorStop(0, 'rgba(255,240,180,0.55)'); grd.addColorStop(0.5, 'rgba(255,230,160,0.18)'); grd.addColorStop(1, 'rgba(255,230,160,0)');
+      g.fillStyle = grd; g.beginPath(); g.moveTo(o[0], o[1]);
+      g.arc(o[0], o[1], len, dir - spread, dir + spread); g.closePath(); g.fill();
+      var glow = g.createRadialGradient(o[0], o[1], 0, o[0], o[1], 0.6 * ppm);
+      glow.addColorStop(0, 'rgba(255,250,220,0.9)'); glow.addColorStop(1, 'rgba(255,250,220,0)');
+      g.fillStyle = glow; g.beginPath(); g.arc(o[0], o[1], 0.6 * ppm, 0, 7); g.fill();
+    });
+    // pickups glow a little so they can still be found
+    G.pickups.forEach(function (pk) {
+      var q = toScreen(pk.x, pk.y);
+      if (q[0] < -50 || q[0] > CW + 50) return;
+      var rad = (pk.kind === 'fuel' ? 1.1 : 0.55) * ppm, gl = g.createRadialGradient(q[0], q[1], 0, q[0], q[1], rad);
+      gl.addColorStop(0, pk.kind === 'fuel' ? 'rgba(255,120,110,0.45)' : 'rgba(255,220,90,0.4)'); gl.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gl; g.beginPath(); g.arc(q[0], q[1], rad, 0, 7); g.fill();
+    });
+    g.restore();
+  }
+
   function drawSkyBody(st, x, y, r) {
     if (st.skyBody === 'planet') {
       g.fillStyle = 'rgba(128,178,255,0.2)'; g.beginPath(); g.arc(x, y, r * 1.3, 0, 7); g.fill();
@@ -609,7 +662,7 @@
     menu: function () {
       var st = byId(STG, D().selectedStage), v = byId(VEH, D().selectedVehicle), best = RR.Save.best(st.id);
       return '<div class="screen">' +
-        '<div class="topbar"><span></span>' + coinBadge() + '</div>' +
+        '<div class="topbar"><button class="btn grey" data-a="howto" aria-label="' + esc(T('how_to_play')) + '">❓ ' + esc(T('help')) + '</button>' + coinBadge() + '</div>' +
         '<div class="center">' +
         '<h1 class="title">RIDGE RUSH</h1><p class="tag outline">' + esc(T('tagline')) + '</p>' +
         '<div class="row"><button class="btn big green" data-a="play">▶ ' + esc(T('play')) + '</button></div>' +
@@ -734,7 +787,10 @@
         var p = r.players[i];
         if (p) {
           var o = byId(OUT, p.outfit), v = byId(VEH, p.vehicle);
-          slots += '<div class="slot' + (p.id === Net.id ? ' me' : '') + '"><img alt="" src="' + Art.headPreview(o, 120) + '"><b>' + esc(p.name) + (p.bot ? ' 🤖' : '') + (p.id === r.hostId && r.private ? ' 👑' : '') + '</b><small>' + esc(v.name) + '</small></div>';
+          var voice = '';
+          if (p.id === Net.id) voice = '<small>' + (Voice.on ? '🎤 ' + esc(T('mic_on')) : '🔇 ' + esc(T('mic_off'))) + '</small>';
+          else if (!p.bot) voice = '<button class="btn ' + (Voice.muted[p.id] ? 'red' : 'card') + ' mini" data-a="mute" data-id="' + p.id + '">' + (Voice.muted[p.id] ? '🔇 ' + esc(T('unmute')) : '🔊 ' + esc(T('mute'))) + '</button>' + (p.mic ? '<small>🎤</small>' : '');
+          slots += '<div class="slot' + (p.id === Net.id ? ' me' : '') + '"><img alt="" src="' + Art.headPreview(o, 120) + '"><b>' + esc(p.name) + (p.bot ? ' 🤖' : '') + (p.id === r.hostId && r.private ? ' 👑' : '') + '</b><small>' + esc(v.name) + '</small>' + voice + '</div>';
         } else slots += '<div class="slot empty"><b>…</b><small>' + esc(T('waiting')) + '</small></div>';
       }
       var info = r.private ? T('room_code') + ': <b class="bigcode">' + esc(r.code) + '</b>' : esc(T('quick_race'));
@@ -744,7 +800,8 @@
         '<h2 class="header outline">' + info + '</h2>' +
         '<div class="slots">' + slots + '</div>' +
         '<p class="summary outline">' + esc(stageName(byId(STG, r.stage))) + ' • 1,000 m • ' + esc(status) + '</p>' +
-        '<div class="bottom">' + (r.private && r.hostId === Net.id ? '<button class="btn green" style="font-size:2.6rem" data-a="startroom">▶ ' + esc(T('start')) + '</button>' : '') + '</div></div>';
+        '<div class="bottom"><button class="btn ' + (Voice.on ? 'green' : 'grey') + '" data-a="mic">' + (Voice.on ? '🎤 ' + esc(T('mic_on')) : '🔇 ' + esc(T('mic_off'))) + '</button>' +
+        (r.private && r.hostId === Net.id ? '<button class="btn green" style="font-size:2.6rem" data-a="startroom">▶ ' + esc(T('start')) + '</button>' : '') + '</div></div>';
     }
   };
 
@@ -766,6 +823,17 @@
   }
 
   var OVERLAYS = {
+    howto: function () {
+      var tip = function (icon, title, text) { return '<div class="tip"><div class="ti">' + icon + '</div><div><b>' + esc(T(title)) + '</b><span>' + esc(T(text)) + '</span></div></div>'; };
+      return '<div class="screen dim"><div class="modal howto" style="min-width:60rem">' +
+        '<h2>' + esc(T('how_to_play')) + '</h2>' +
+        '<div class="tips">' +
+        tip('🟩', 'help_gas_t', 'help_gas') + tip('🟥', 'help_brake_t', 'help_brake') +
+        tip('🔄', 'help_air_t', 'help_air') + tip('⛽', 'help_fuel_t', 'help_fuel') +
+        tip('🪙', 'help_coins_t', 'help_coins') + tip('⚠️', 'help_head_t', 'help_head') +
+        '</div>' +
+        '<button class="btn green" style="font-size:2.6rem" data-a="gotit">✔ ' + esc(T('got_it')) + '</button></div></div>';
+    },
     levelDone: function () {
       var s = G.s;
       return '<div class="screen dim"><div class="modal result" style="min-width:50rem">' +
@@ -782,6 +850,12 @@
     racePause: function () {
       return '<div class="screen dim"><div class="modal" style="min-width:34rem">' +
         '<h2>' + esc(T('paused')) + '</h2><p class="credits">' + esc(T('race_live')) + '</p>' +
+        '<button class="btn ' + (Voice.on ? 'green' : 'grey') + '" data-a="mic">' + (Voice.on ? '🎤 ' + esc(T('mic_on')) : '🔇 ' + esc(T('mic_off'))) + '</button>' +
+        Object.keys(Net.ghosts).filter(function (k) { return !Net.ghosts[k].bot; }).map(function (k) {
+          var gh = Net.ghosts[k];
+          return '<div class="srow"><span>' + (gh.mic ? '🎤 ' : '') + esc(gh.name) + '</span><button class="btn ' + (Voice.muted[k] ? 'red' : 'card') + '" data-a="mute" data-id="' + k + '">' +
+            (Voice.muted[k] ? '🔇 ' + esc(T('unmute')) : '🔊 ' + esc(T('mute'))) + '</button></div>';
+        }).join('') +
         '<button class="btn green" data-a="closeov">▶ ' + esc(T('resume')) + '</button>' +
         '<button class="btn red" data-a="quit">' + esc(T('leave_race')) + '</button></div></div>';
     },
@@ -839,6 +913,8 @@
         '<h2>' + esc(T('settings')) + '</h2>' +
         tog('sound', 'sound') + tog('music', 'music') + tog('vibration', 'vibration') +
         '<div class="srow"><span>' + esc(T('language')) + '</span><button class="btn blue" data-a="lang">' + esc(RR.Loc.names[RR.Loc.current]) + '</button></div>' +
+        '<div class="srow"><span>' + esc(T('time_of_day')) + '</span><button class="btn purple" data-a="timeofday">' + { auto: '🕒 ', day: '☀️ ', night: '🌙 ' }[st.time || 'auto'] + esc(T('time_' + (st.time || 'auto'))) + '</button></div>' +
+        '<button class="btn blue" data-a="howto" style="font-size:1.6rem">❓ ' + esc(T('how_to_play')) + '</button>' +
         '<button class="btn red" data-a="reset" style="font-size:1.6rem">' + esc(T('reset_progress')) + '</button>' +
         '<div class="credits">' + esc(T('credits')) + '</div>' +
         '<button class="btn green" data-a="closesettings">◀ ' + esc(T('back')) + '</button></div></div>';
@@ -860,6 +936,7 @@
       '<div class="dist outline"><b id="huddist">0 m</b><span id="hudbest"></span><em id="hudrace"></em></div>' +
       '<div id="countdown" class="countdown outline"></div>' +
       '<button id="pause" data-a="pause" aria-label="Pause">❚❚</button>' +
+      (G.s && G.s.mode === 'race' ? '<button id="micbtn" class="' + (Voice.on ? 'on' : '') + '" data-a="mic" aria-label="Microphone">' + (Voice.on ? '🎤' : '🔇') + '</button>' : '') +
       '<div class="pedal" id="brake">' + esc(T('brake')) + '</div><div class="pedal" id="gas">' + esc(T('gas')) + '</div>';
     hudEls = { fuel: $('fuelbar'), low: $('lowfuel'), coins: $('hudcoins'), dist: $('huddist'), best: $('hudbest'), race: $('hudrace'), cd: $('countdown') };
     hudCache = { shown: 0 };
@@ -969,6 +1046,18 @@
       case 'leaveroom': Net.leave(); showScreen('online'); break;
       case 'raceagain': leaveRun(null); Net.request('quick', {}); break;
       case 'closeov': hideOverlay(); break;
+      case 'mic': Voice.toggleMic(); break;
+      case 'howto': settingsReturn = ov.dataset.name || null; showOverlay('howto'); break;
+      case 'gotit':
+        D().seenHelp = true; save();
+        if (settingsReturn) { showOverlay(settingsReturn); settingsReturn = null; }
+        else { hideOverlay(); if (G.state === 'paused' && G.veh) G.state = 'playing'; }
+        break;
+      case 'timeofday':
+        var order = ['auto', 'day', 'night'], cur2 = D().settings.time || 'auto';
+        D().settings.time = order[(order.indexOf(cur2) + 1) % 3]; save(); skyCache = null;
+        showOverlay('settings'); break;
+      case 'mute': Voice.toggleMute(id); break;
       case 'pause': pause(); break;
       case 'resume': resume(); break;
       case 'restart': restart(); break;
@@ -1019,6 +1108,103 @@
   });
   window.addEventListener('blur', function () { input.gasKeys = input.brakeKeys = false; });
 
+  // ================================================================== voice chat (WebRTC, peer-to-peer between human racers)
+  var Voice = {
+    stream: null, on: false, peers: {}, muted: {},
+    ice: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }],
+    supported: function () { return !!(window.RTCPeerConnection && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); },
+    toggleMic: function () {
+      var self = this;
+      if (!this.supported()) { toast(T('mic_unsupported'), '#E5484D'); return; }
+      if (this.on) {
+        this.on = false;
+        if (this.stream) { this.stream.getTracks().forEach(function (t) { t.stop(); }); this.stream = null; }
+        this.applyTrack(); Net.send({ t: 'mic', on: false }); this.refreshUi();
+        return;
+      }
+      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (st) {
+        self.stream = st; self.on = true;
+        self.applyTrack(); Net.send({ t: 'mic', on: true }); self.refreshUi();
+        toast(T('mic_on'), '#4CC264');
+      }).catch(function () { toast(T('mic_denied'), '#E5484D'); });
+    },
+    applyTrack: function () {
+      var tr = this.stream ? this.stream.getAudioTracks()[0] : null;
+      for (var k in this.peers) if (this.peers[k].sender) this.peers[k].sender.replaceTrack(tr).catch(function () { });
+    },
+    // keep one connection per other human in the room
+    sync: function (players) {
+      var ids = {}, k;
+      players.forEach(function (p) { if (!p.bot && p.id !== Net.id) ids[p.id] = 1; });
+      for (k in this.peers) if (!ids[k]) this.close(k);
+      if (!window.RTCPeerConnection) return;
+      for (k in ids) if (!this.peers[k] && num(Net.id) < num(k)) this.create(k, true);
+    },
+    create: function (id, initiator) {
+      var self = this, pc = new RTCPeerConnection({ iceServers: this.ice }), peer = { pc: pc, audio: null, sender: null, pending: [] };
+      this.peers[id] = peer;
+      if (initiator) {
+        peer.sender = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
+        if (this.stream) peer.sender.replaceTrack(this.stream.getAudioTracks()[0]);
+      }
+      pc.onicecandidate = function (e) { if (e.candidate) Net.send({ t: 'rtc', to: id, data: { c: e.candidate.toJSON ? e.candidate.toJSON() : e.candidate } }); };
+      pc.ontrack = function (e) {
+        if (!peer.audio) { peer.audio = new Audio(); peer.audio.autoplay = true; peer.audio.setAttribute('playsinline', ''); }
+        peer.audio.srcObject = e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]);
+        peer.audio.muted = !!self.muted[id];
+        var pr = peer.audio.play(); if (pr && pr.catch) pr.catch(function () { });
+      };
+      if (initiator) {
+        pc.createOffer().then(function (o) { return pc.setLocalDescription(o); })
+          .then(function () { Net.send({ t: 'rtc', to: id, data: { sdp: pc.localDescription } }); }).catch(function () { });
+      }
+      return peer;
+    },
+    onSignal: function (from, data) {
+      if (!window.RTCPeerConnection) return;
+      var self = this, peer = this.peers[from] || this.create(from, false), pc = peer.pc;
+      if (data.sdp) {
+        pc.setRemoteDescription(data.sdp).then(function () {
+          if (data.sdp.type !== 'offer') return;
+          var tr = pc.getTransceivers()[0];
+          if (tr) { tr.direction = 'sendrecv'; peer.sender = tr.sender; if (self.stream) tr.sender.replaceTrack(self.stream.getAudioTracks()[0]); }
+          return pc.createAnswer().then(function (a) { return pc.setLocalDescription(a); })
+            .then(function () { Net.send({ t: 'rtc', to: from, data: { sdp: pc.localDescription } }); });
+        }).then(function () {
+          peer.pending.forEach(function (c) { pc.addIceCandidate(c).catch(function () { }); }); peer.pending = [];
+        }).catch(function () { });
+      } else if (data.c) {
+        if (pc.remoteDescription) pc.addIceCandidate(data.c).catch(function () { }); else peer.pending.push(data.c);
+      }
+    },
+    toggleMute: function (id) {
+      this.muted[id] = !this.muted[id];
+      var peer = this.peers[id];
+      if (peer && peer.audio) peer.audio.muted = this.muted[id];
+      toast(T(this.muted[id] ? 'muted' : 'unmuted'), '#FFFFFF');
+      this.refreshUi();
+    },
+    close: function (id) {
+      var peer = this.peers[id];
+      if (!peer) return;
+      try { peer.pc.close(); } catch (e) { }
+      if (peer.audio) { peer.audio.srcObject = null; }
+      delete this.peers[id];
+    },
+    closeAll: function (stopMic) {
+      for (var k in this.peers) this.close(k);
+      if (stopMic && this.on) { this.on = false; if (this.stream) this.stream.getTracks().forEach(function (t) { t.stop(); }); this.stream = null; }
+    },
+    connected: function (id) { var p = this.peers[id]; return !!(p && p.pc && (p.pc.connectionState === 'connected' || p.pc.iceConnectionState === 'connected' || p.pc.iceConnectionState === 'completed')); },
+    refreshUi: function () {
+      if (current === 'lobby') showScreen('lobby');
+      if (ov.dataset.name === 'racePause') showOverlay('racePause');
+      var b = $('micbtn'); if (b) { b.textContent = this.on ? '🎤' : '🔇'; b.classList.toggle('on', this.on); }
+    }
+  };
+  function num(id) { return parseInt(String(id).replace(/\D/g, ''), 10) || 0; }
+  RR.Voice = Voice;
+
   // ================================================================== online racing (client)
   var RANK_REWARD = [300, 200, 120, 80], DNF_REWARD = 40;
   var Net = {
@@ -1063,6 +1249,7 @@
     leave: function () {
       this.send({ t: 'leave' });
       this.room = null; this.race = null; this.ghosts = {}; this.goAt = 0;
+      Voice.closeAll(true);
       if (this.sendTimer) { clearInterval(this.sendTimer); this.sendTimer = null; }
     },
 
@@ -1071,8 +1258,11 @@
       switch (m.t) {
         case 'welcome': this.id = m.id; break;
         case 'error': toast(RR.Loc.or('net.' + m.code, m.code), '#E5484D'); this.setStatus(RR.Loc.or('net.' + m.code, m.code)); break;
+        case 'rtc': Voice.onSignal(m.from, m.data); break;
+        case 'mic': for (var gk in this.ghosts) if (gk === m.id) this.ghosts[gk].mic = m.on; if (ov.dataset.name === 'racePause') showOverlay('racePause'); break;
         case 'lobby':
           this.room = m.room;
+          Voice.sync(m.room.players);
           if (G.state === 'menu' && !ov.dataset.name) showScreen('lobby');
           break;
         case 'start': this.startRace(m); break;
@@ -1094,12 +1284,13 @@
 
     startRace: function (m) {
       var self = this;
+      Voice.sync(m.players);
       this.race = m; this.results = null; this.myFinishRank = 0; this.myRankFinal = 0; this.rewardGiven = 0; this.dnfReason = null;
       this.ghosts = {};
       m.players.forEach(function (p) {
         if (p.id === self.id) return;
         var base = byId(VEH, p.vehicle);
-        self.ghosts[p.id] = { name: p.name, bot: p.bot, vdef: RR.skinned(base, p.skin || 0), outfit: byId(OUT, p.outfit),
+        self.ghosts[p.id] = { id: p.id, mic: p.mic, name: p.name, bot: p.bot, vdef: RR.skinned(base, p.skin || 0), outfit: byId(OUT, p.outfit),
                               x: 0, y: 0, a: 0, tx: 0, ty: 0, ta: 0, d: 0, finished: 0, seen: false };
       });
       hideOverlay();
@@ -1157,6 +1348,7 @@
       addCoins(this.rewardGiven); save();
       if (finished && me === 0) RR.Audio.play('purchase');
       this.room = null;
+      Voice.closeAll(true);
       clearToasts();
       showOverlay('raceResults');
       if (finished && me === 0) setTimeout(function () { toast('🏆 ' + T('you_win'), '#FFD23F'); }, 50);
@@ -1207,5 +1399,5 @@
   }, 1800);
 
   // test hook (used by automated checks; harmless in production)
-  window.RidgeRush = { G: G, input: input, startRun: startRun, action: action, endRun: endRun, Net: Net, levelOpts: levelOpts };
+  window.RidgeRush = { G: G, input: input, startRun: startRun, action: action, endRun: endRun, Net: Net, Voice: Voice, levelOpts: levelOpts };
 })();

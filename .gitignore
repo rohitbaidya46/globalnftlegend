@@ -29,3 +29,6 @@ deploy/.env
 
 # race server deps
 server/node_modules/
+
+# apksigner side files
+web/downloads/*.idsig

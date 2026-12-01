@@ -11,7 +11,8 @@
     var f = [sp * ct, cp * ct, st], r0 = [cp, -sp, 0], u0 = [-sp * st, -cp * st, ct];
     var r = [r0[0] * cf - u0[0] * sf, r0[1] * cf - u0[1] * sf, r0[2] * cf - u0[2] * sf];
     var u = [r0[0] * sf + u0[0] * cf, r0[1] * sf + u0[1] * cf, r0[2] * sf + u0[2] * cf];
-    return { f: f, r: r, u: u, W: W, H: H, cx: W / 2, cy: H / 2, F: (W / 2) / Math.tan(fovDeg * D2R / 2) };
+    // the field of view is for the wider side of the screen (same rule as the 3D globe engine)
+    return { f: f, r: r, u: u, W: W, H: H, cx: W / 2, cy: H / 2, F: (Math.max(W, H) / 2) / Math.tan(fovDeg * D2R / 2) };
   }
   function toCam(c, p) { return [p[0] * c.r[0] + p[1] * c.r[1] + p[2] * c.r[2], p[0] * c.u[0] + p[1] * c.u[1] + p[2] * c.u[2], p[0] * c.f[0] + p[1] * c.f[1] + p[2] * c.f[2]]; }
   function proj(c, q) { return [c.cx + c.F * q[0] / q[2], c.cy - c.F * q[1] / q[2]]; }
@@ -75,6 +76,11 @@
     var c = camera(psi, th, ph, W, H, opts.fov || 70), ground = s.ground;
     CAM = { e: camE, n: camN, h: camH };
     var rel = function (e, n, h) { return toCam(c, [e - camE, n - camN, h - camH]); };
+    if (opts.globe) {      // realistic mode: the 3D globe draws sky and ground; we only add crisp runways, lights and the aircraft
+      cache.rwys.forEach(function (R) { drawRunway(g, c, R, rel, s, true); });
+      if (chase) drawAircraft(g, c, s, rel, dn);
+      return c;
+    }
     // sky
     var sky = g.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, '#3E7FD0'); sky.addColorStop(0.55, '#8EC3EE'); sky.addColorStop(1, '#D7ECFA');
@@ -108,13 +114,13 @@
     // a point far ahead on the horizon, straight in front
     var q = toCam(c, [c.f[0] * 1e7, c.f[1] * 1e7, 0]); if (q[2] <= 0) return null; return proj(c, q)[1];
   }
-  function drawRunway(g, c, R, rel, s) {
+  function drawRunway(g, c, R, rel, s, onPhoto) {
     var a = R.a, b = R.b, r = R.r, w = r.wid / 2, h = R.elev + 0.3;
     var dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = uy, ny = -ux;
     var P = function (al, cr) { return rel(a[0] + ux * al + nx * cr, a[1] + uy * al + ny * cr, h); };
     // only draw when it can be seen (within ~40 km)
     var mid = rel(a[0] + ux * L / 2, a[1] + uy * L / 2, h); if (mid[2] < -L) return;
-    fillPoly(g, polyScreen(c, [P(0, -w), P(L, -w), P(L, w), P(0, w)]), '#4A4F57');
+    fillPoly(g, polyScreen(c, [P(0, -w), P(L, -w), P(L, w), P(0, w)]), onPhoto ? 'rgba(58,62,68,0.88)' : '#4A4F57');
     // threshold stripes, centre line dashes, edge lines
     g.fillStyle = '#F2F2F2';
     [0, L].forEach(function (al0, k) {

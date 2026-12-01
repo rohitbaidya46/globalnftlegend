@@ -52,7 +52,26 @@
     canvas.addEventListener('wheel', function (e) { e.preventDefault(); self.zoomBy(-e.deltaY / 400); self.dirty = true; }, { passive: false });
   }
   MapView.prototype.setWorld = function (w) { if (!w.mland) prep(w); this.world = w; this.dirty = true; };
-  MapView.prototype.scale = function () { return 256 * Math.pow(2, this.zoom); };
+  // Google satellite map underneath our canvas (needs a Google Maps API key in config.js).
+  // We keep drawing the route, airports and aircraft ourselves on top, with the same Web Mercator maths,
+  // and move the Google map to match (whole zoom levels only, so both line up exactly).
+  MapView.prototype.useGoogle = function (key, holder, done) {
+    var self = this;
+    window.gm_authFailure = function () { self.gmap = null; holder.style.display = 'none'; self.satellite = false; done && done('Google rejected the API key (check the key, billing and allowed websites).'); };
+    window.__skyGmapReady = function () {
+      google.maps.importLibrary('maps').then(function (lib) {
+        self.gmap = new lib.Map(holder, { center: { lat: self.lat, lng: self.lon }, zoom: Math.round(self.zoom), mapTypeId: 'hybrid',
+          disableDefaultUI: true, gestureHandling: 'none', keyboardShortcuts: false, clickableIcons: false, tilt: 0, backgroundColor: '#0B1A2A' });
+        self.satellite = true; self.dirty = true; done && done(null);
+      }).catch(function (e) { done && done('Google Maps failed: ' + e.message); });
+    };
+    var sc = document.createElement('script');
+    sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&v=weekly&loading=async&callback=__skyGmapReady';
+    sc.async = true; sc.onerror = function () { done && done('Could not load Google Maps'); };
+    document.head.appendChild(sc);
+  };
+  MapView.prototype.onGoogle = function () { return !!(this.gmap && this.satellite); };
+  MapView.prototype.scale = function () { return 256 * Math.pow(2, this.onGoogle() ? Math.round(this.zoom) : this.zoom); };
   MapView.prototype.panBy = function (dx, dy) {
     var S = this.scale(); this.lon -= dx / S * 360; this.lon = ((this.lon + 540) % 360) - 180;
     this.lat = unlat(Math.max(0.001, Math.min(0.999, my(this.lat) - dy / S)));
@@ -72,12 +91,15 @@
     this.W = W; this.H = H;
     var g = this.g; g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.follow && s) { this.lat = s.lat; this.lon = s.lon; }
+    var sat = this.onGoogle();
+    if (this.gmap) { this.gmap.getDiv().style.visibility = sat ? 'visible' : 'hidden'; if (sat) this.gmap.moveCamera({ center: { lat: this.lat, lng: this.lon }, zoom: Math.round(this.zoom) }); }
     var S = this.scale(), cx = mx(this.lon), cy = my(this.lat), self = this;
     var vx0 = cx - W / 2 / S, vx1 = cx + W / 2 / S, vy0 = cy - H / 2 / S, vy1 = cy + H / 2 / S;
     var tx = function (x) { return W / 2 + (x - cx) * S; }, ty = function (y) { return H / 2 + (y - cy) * S; };
-    // sea
-    g.fillStyle = '#AFD6F2'; g.fillRect(0, 0, W, H);
-    var w = this.world;
+    // sea (or a transparent canvas over the Google satellite picture)
+    if (sat) g.clearRect(0, 0, W, H); else { g.fillStyle = '#AFD6F2'; g.fillRect(0, 0, W, H); }
+    var w = sat ? null : this.world;
+    LIGHT = !sat;
     function shapes(list, fill, stroke, dash, lw) {
       list.forEach(function (sh) {
         var bb = sh.bb; if (bb[2] < vx0 || bb[0] > vx1 || bb[3] < vy0 || bb[1] > vy1) return;
@@ -95,6 +117,10 @@
     }
     var labels = [];   // placed label boxes, to avoid overlaps
     function free(x, y, w2, h2) { for (var i = 0; i < labels.length; i++) { var b = labels[i]; if (x < b[2] && x + w2 > b[0] && y < b[3] && y + h2 > b[1]) return false; } labels.push([x, y, x + w2, y + h2]); return true; }
+    // reserve the departure and destination labels first, so route labels never sit on top of them
+    g.font = 'bold 12px system-ui, sans-serif';
+    if (s) [s.dep, s.dest].forEach(function (r) { if (!r) return; var a = r.apt, q = self.toScreen(mx(a.lon), my(a.lat)), lab = a.icao + (self.zoom >= 8.5 && a.city ? ' ' + a.city : '');
+      labels.push([q[0] + 8, q[1] - 8, q[0] + 12 + g.measureText(lab).width, q[1] + 8]); });
     // aircraft first in the label list so nothing covers it
     if (s) { var ap0 = this.toScreen(mx(s.lon), my(s.lat)); labels.push([ap0[0] - 16, ap0[1] - 16, ap0[0] + 16, ap0[1] + 16]); }
     // route (magenta) and trail
@@ -108,7 +134,9 @@
         var q = self.toScreen(mx(p.lon), my(p.lat)); if (q[0] < -20 || q[0] > W + 20 || q[1] < -20 || q[1] > H + 20) return;
         g.fillStyle = i === s.ap.wp ? '#D62AD0' : '#fff'; g.strokeStyle = '#D62AD0'; g.lineWidth = 2;
         g.beginPath(); g.moveTo(q[0], q[1] - 6); g.lineTo(q[0] + 6, q[1]); g.lineTo(q[0], q[1] + 6); g.lineTo(q[0] - 6, q[1]); g.closePath(); g.fill(); g.stroke();
-        if (p.kind === 'wp' && free(q[0] + 8, q[1] - 16, g.measureText(p.name).width + 6, 16)) { halo(g, p.name, q[0] + 9, q[1] - 8, '#A0189C'); }
+        if (p.kind === 'wp') { var tw0 = g.measureText(p.name).width + 6;
+          if (free(q[0] + 8, q[1] - 16, tw0, 16)) halo(g, p.name, q[0] + 9, q[1] - 8, '#A0189C');
+          else if (free(q[0] - tw0 - 8, q[1] + 2, tw0, 16)) halo(g, p.name, q[0] - tw0 - 6, q[1] + 10, '#A0189C'); }
       });
     }
     if (s && s.trail.length > 1) {
@@ -139,7 +167,7 @@
       var lab = a.icao + (self.zoom >= 8.5 && a.city ? ' ' + a.city : '');
       g.font = (a.big || isDest || isDep ? 'bold ' : '') + '12px system-ui, sans-serif';
       var tw = g.measureText(lab).width;
-      if (isDest || isDep || free(v.sx + r0 + 3, v.sy - 8, tw + 4, 16)) halo(g, lab, v.sx + r0 + 4, v.sy, col);
+      if (isDest || isDep || free(v.sx + r0 + 3, v.sy - 8, tw + 4, 16)) halo(g, lab, v.sx + r0 + 4, v.sy, sat ? '#fff' : col);
     });
     this.visApts = vis;
     // cities (fewer when zoomed out)
@@ -167,13 +195,16 @@
     }
     // scale bar
     var mpp = 40075016 * Math.cos(this.lat * D2R) / S, nm = mpp * 120 / 1852, nice = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find(function (v) { return v >= nm / 2; }) || 2000;
-    var px = nice * 1852 / mpp; g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(8, H - 28, px + 16, 22);
-    g.strokeStyle = '#222'; g.lineWidth = 2; g.beginPath(); g.moveTo(16, H - 12); g.lineTo(16 + px, H - 12); g.moveTo(16, H - 16); g.lineTo(16, H - 8); g.moveTo(16 + px, H - 16); g.lineTo(16 + px, H - 8); g.stroke();
-    g.fillStyle = '#222'; g.font = 'bold 11px system-ui'; g.fillText(nice + ' NM', 20, H - 17);
+    var px = nice * 1852 / mpp, by = sat ? H - 30 : H;     // stay clear of the Google logo
+    g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(8, by - 28, px + 16, 22);
+    g.strokeStyle = '#222'; g.lineWidth = 2; g.beginPath(); g.moveTo(16, by - 12); g.lineTo(16 + px, by - 12); g.moveTo(16, by - 16); g.lineTo(16, by - 8); g.moveTo(16 + px, by - 16); g.lineTo(16 + px, by - 8); g.stroke();
+    g.fillStyle = '#222'; g.font = 'bold 11px system-ui'; g.fillText(nice + ' NM', 20, by - 17);
     this.dirty = false;
   };
+  var LIGHT = true;   // light map: white halo; satellite photo: dark halo
   function halo(g, text, x, y, col) {
-    g.textBaseline = 'middle'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineJoin = 'round';
+    g.textBaseline = 'middle'; g.lineWidth = 3.5; g.strokeStyle = LIGHT ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.85)'; g.lineJoin = 'round';
+    if (!LIGHT && (col === '#4B4B4B' || col === '#222' || col === '#6D7681' || col === '#5B3FA8')) col = '#fff';
     g.strokeText(text, x, y); g.fillStyle = col; g.fillText(text, x, y);
   }
   FS.MapView = MapView;

@@ -6,6 +6,8 @@
   var S = null, WORLD = null, map = null, paused = false, view = 'cockpit', timeScale = 1, lastOpts = null, reportShown = false;
   var KEY = 'skylegend.flight';
   var prefs = load() || { aircraft: 'jet', dep: 'VABB', depRw: '27', dest: 'VAPO', destRw: '28', start: 'runway', invertP: false, sound: true };
+  if (!prefs.gfx) prefs.gfx = 'real';
+  var CFG = window.FLIGHT_CONFIG || {};
   function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
   function savePrefs() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) { } }
   function fmt(n) { return Math.round(n).toLocaleString('en-US'); }
@@ -16,6 +18,10 @@
       FS.loadAirports(d[0]); WORLD = d[1];
       map = new FS.MapView($('map'), { onPick: showAptCard });
       map.setWorld(WORLD);
+      if (CFG.googleMapsKey) map.useGoogle(CFG.googleMapsKey, $('gmap'), function (err) {
+        if (err) { toast(err, 6); return; }
+        $('mapSat').style.display = ''; $('mapSat').classList.add('on');
+      });
       $('loading').style.display = 'none';
       buildMenu(); show('menu');
       requestAnimationFrame(loop);
@@ -44,6 +50,7 @@
     [['VABB', '27', 'VAPO', '28', 'Mumbai → Pune (short)'], ['VIDP', '28', 'VIJP', '27', 'Delhi → Jaipur'], ['VECC', '19R', 'VEBS', '22', 'Kolkata → Bhubaneswar'], ['VOBL', '09L', 'VOMM', '07', 'Bengaluru → Chennai'], ['OMDB', '30R', 'VABB', '27', 'Dubai → Mumbai (long)']]
       .forEach(function (q) { var p = document.createElement('span'); p.className = 'pill'; p.textContent = q[4]; p.onclick = function () { prefs.dep = q[0]; prefs.depRw = q[1]; prefs.dest = q[2]; prefs.destRw = q[3]; fillRoute(); }; qr.appendChild(p); });
     document.querySelectorAll('[data-start]').forEach(function (p) { p.style.background = p.dataset.start === prefs.start ? '#1D6FD8' : ''; p.onclick = function () { prefs.start = p.dataset.start; buildMenu(); }; });
+    document.querySelectorAll('[data-gfx]').forEach(function (p) { p.style.background = p.dataset.gfx === prefs.gfx ? '#1D6FD8' : ''; p.onclick = function () { prefs.gfx = p.dataset.gfx; savePrefs(); buildMenu(); }; });
     $('invertP').checked = !!prefs.invertP; $('invertP').onchange = function () { prefs.invertP = this.checked; savePrefs(); };
     fillRoute();
   }
@@ -85,6 +92,10 @@
     map.follow = true; $('mapFollow').classList.add('on'); map.zoom = S.onGround ? 11 : 9; map.highlight = null; $('aptCard').style.display = 'none';
     lastDisc = null; S.apDisc = null;
     updateFcu(); audio.start();
+    if (prefs.gfx === 'real' && !FS.Globe.ready && !FS.Globe.failed) {
+      toast('Loading the 3D world…', 4);
+      FS.Globe.load($('globe'), function (err) { if (err) { toast(err + ' · using simple graphics', 6); } });
+    }
     toast(opts.start === 'runway' ? 'Release the parking brake (P), full thrust, rotate at ' + S.ac.vr + ' kt' : (opts.start === 'final' ? 'Fly the glide slope: watch the PAPI lights. Gear and flaps are down.' : 'Autopilot is flying. Explore the panel!'), 6);
   }
 
@@ -270,6 +281,7 @@
   function timeOk() { if (!S || S.onGround) return false; var dd = S.dest ? FS.geo.dist(S.lat, S.lon, S.dest.lat, S.dest.lon) / NM : 999; return (S.agl > 3000 || S.ap.on) && dd > 30; }
   $('mapIn').onclick = function () { map.zoomBy(1); }; $('mapOut').onclick = function () { map.zoomBy(-1); };
   $('mapFollow').onclick = function () { map.follow = !map.follow; this.classList.toggle('on', map.follow); };
+  $('mapSat').onclick = function () { map.satellite = !map.satellite; this.classList.toggle('on', map.satellite); map.dirty = true; };
 
   // ================================================================== map airport card
   function showAptCard(a) {
@@ -439,8 +451,11 @@
     var dpr = Math.min(window.devicePixelRatio || 1, 1.5), W = vcv.clientWidth, H = vcv.clientHeight;
     if (vcv.width !== Math.round(W * dpr) || vcv.height !== Math.round(H * dpr)) { vcv.width = Math.round(W * dpr); vcv.height = Math.round(H * dpr); }
     vg.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var real = S && prefs.gfx === 'real' && FS.Globe.ready, fov = W < 700 ? 75 : 68;
+    FS.Globe.setVisible(!!real);
+    if (real) { FS.Globe.update(S, { view: view, fov: fov }); FS.Globe.render(); vg.clearRect(0, 0, W, H); }
     if (S) {
-      var cam = FS.drawView(vg, W, H, S, WORLD, { view: view, fov: W < 700 ? 75 : 68 });
+      var cam = FS.drawView(vg, W, H, S, WORLD, { view: view, fov: fov, globe: real });
       FS.drawPFD(vg, W, H, S, cam, { view: view, bottom: H < 430 ? 70 : (W < 900 ? 112 : 108) });   // keep the heading scale above the buttons
       if (S.crashed) { vg.fillStyle = 'rgba(120,0,0,0.35)'; vg.fillRect(0, 0, W, H); }
     } else { vg.fillStyle = '#0B1A2A'; vg.fillRect(0, 0, W, H); }

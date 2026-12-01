@@ -32,3 +32,4 @@ server/node_modules/
 
 # apksigner side files
 web/downloads/*.idsig
+web/flight/config.js

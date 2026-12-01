@@ -1044,6 +1044,10 @@
         '<h2>🎮 ' + esc(T('more_games')) + '</h2>' +
         '<p class="summary">' + esc(T('more_games_intro')) + '</p>' +
         '<div class="tips" style="grid-template-columns:1fr">' +
+        // live now: Sky Legend Flight (flight simulator)
+        '<div class="tip"><div class="ti">✈️</div><div style="flex:1"><b>Sky Legend Flight <small class="soon" style="background:var(--green);color:#fff">' + esc(T('new_tag')) + '</small></b>' +
+        '<span>' + esc(T('game_flight')) + '</span></div>' +
+        '<a class="btn green mini" style="align-self:center;font-size:1.6rem;padding:.6rem 1.4rem" href="/flight/"' + (RR.isApp ? '' : ' target="_blank" rel="noopener"') + '>▶ ' + esc(T('play')) + '</a></div>' +
         // live now: SkyControl Academy (ATC game + aviation training)
         '<div class="tip"><div class="ti">🗼</div><div style="flex:1"><b>SkyControl Academy <small class="soon" style="background:var(--green);color:#fff">' + esc(T('new_tag')) + '</small></b>' +
         '<span>' + esc(T('game_atc')) + '</span></div>' +

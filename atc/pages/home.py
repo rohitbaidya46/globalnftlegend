@@ -68,6 +68,8 @@ with c3:
     st.page_link("pages/leaderboard.py", label="**Leaderboard**", icon="🏆")
     st.caption("How do you compare?")
 
+st.link_button("✈️ Pilot Mode: fly it yourself in Sky Legend Flight (opens a new tab)", "https://globalnftlegend.net/flight/", use_container_width=True)
+
 st.markdown("### 📅 Daily missions")
 st.caption("New missions every day at midnight (India time).")
 for m, txt, done, claimed in progress.mission_status(u["id"]):

@@ -275,7 +275,7 @@ function onMessage(p, m) {
 }
 
 // ---- HTTP (+ optional static files) and WebSocket ----
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
 const server = http.createServer((req, res) => {
   if (req.url === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok ' + rooms.size); }
   if (req.url.startsWith('/api/')) {
@@ -287,7 +287,8 @@ const server = http.createServer((req, res) => {
     }).catch(e => { console.error('[api]', e.message); if (!res.headersSent) { res.writeHead(500); res.end('{}'); } });
   }
   if (!process.env.STATIC) { res.writeHead(404); return res.end(); }
-  const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html';
+  let rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html';
+  if (rel.endsWith('/')) rel += 'index.html';
   const file = path.normalize(path.join(WEB, rel));
   if (!file.startsWith(WEB)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {

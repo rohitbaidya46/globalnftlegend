@@ -4,7 +4,8 @@
   'use strict';
   var FS = window.FS, U = FS.U, D2R = U.D2R, R2D = U.R2D, FT = U.FT, KT = U.KT;
   var $ = function (id) { return document.getElementById(id); };
-  var KEY = 'skylegend.school', st = load() || { lang: 'hi', voice: true, done: {}, home: 'VABB' };
+  var KEY = 'skylegend.school', st = load() || { lang: 'en', voice: true, done: {}, home: 'VABB' };
+  if (!st.langSet) { st.lang = 'en'; st.langSet = 1; }      // English by default (Hindi with the language button)
   function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { } }
   function t(o) { return typeof o === 'string' ? o : (o[st.lang] || o.en); }
@@ -184,7 +185,7 @@
   function showHome() {
     var ov = $('home'); ov.innerHTML = homeHtml(); ov.classList.add('show'); refreshPoints();
     ov.querySelectorAll('[data-lesson]').forEach(function (b) { b.onclick = function () { startLesson(L[+b.dataset.lesson]); }; });
-    $('langBtn').onclick = function () { st.lang = st.lang === 'hi' ? 'en' : 'hi'; save(); showHome(); };
+    $('langBtn').onclick = function () { st.lang = st.lang === 'hi' ? 'en' : 'hi'; st.langSet = 1; save(); showHome(); };
     $('voiceBtn').onclick = function () { st.voice = !st.voice; save(); showHome(); if (st.voice) Voice.say(t({ hi: 'आवाज़ चालू है', en: 'Voice is on' })); };
     $('hFree').onclick = function () { hideHome(); FS.ui.showMenu(); };
     $('hState').onclick = function () { showStates(); };

@@ -128,16 +128,98 @@
     G.offT = (G.offT || 0) - 1; if (G.offT <= 0) { G.offT = 60; updateOffset(s); }
     if (G.cloudAt && FS.geo.dist(G.cloudAt[0], G.cloudAt[1], s.lat, s.lon) > 20000) placeClouds(s);
     // with real terrain, heights are absolute; without it the globe is flat at sea level, so we use height above the ground
-    var lat = s.lat, lon = s.lon, h = (G.ion ? s.h + G.offset : Math.max(0.5, s.agl)) + (chase ? 0 : ac.eye), heading = s.psi, pitch = s.th, roll = s.ph;
+    var base = G.ion ? s.h + G.offset : Math.max(0, s.agl);
+    var lat = s.lat, lon = s.lon, h = base + (chase ? G.modelDrop(s) : ac.eye), heading = s.psi, pitch = s.th, roll = s.ph;
     if (chase) {
-      var back = ac.len * 2.2 + 18, up = ac.len * 0.5 + 4, p = FS.geo.offset(lat, lon, s.psi * U.R2D + 180, back);
-      lat = p[0]; lon = p[1]; h += up; pitch = Math.atan2(-up * 0.7, back) + s.th * 0.6; roll = 0;
+      var o = FS.chaseCam(s), hor = o.dist * Math.cos(o.pitch), yawA = s.psi + o.yaw, p = FS.geo.offset(lat, lon, yawA * U.R2D + 180, hor);
+      lat = p[0]; lon = p[1]; h += o.dist * Math.sin(o.pitch); heading = yawA; pitch = -o.pitch; roll = 0;
     }
+    G.placeModels(s, base, chase, opts.dt || 0.016);
+    runways(s);
     var W = G.widget.canvas.clientWidth || 1, H = G.widget.canvas.clientHeight || 1;
     // Cesium's fov is for the wider side; ours is horizontal on landscape screens
     cam.frustum.fov = (opts.fov || 70) * U.D2R * (W >= H ? 1 : H / W);
     cam.setView({ destination: C.Cartesian3.fromDegrees(lon, lat, h), orientation: { heading: heading, pitch: pitch, roll: roll } });
   };
+  // ---------------------------------------------------------------- realistic 3D aircraft models (web/flight/models/*.glb)
+  var models = {}, meta = null, others = {}, spin = 0;
+  fetch('models/models.json').then(function (r) { return r.json(); }).then(function (m) { meta = m; }).catch(function () { meta = {}; });
+  G.modelDrop = function (s) { return meta && meta[s.ac.id] ? meta[s.ac.id].gearDrop : 2; };   // model centre is this far above the wheels
+  function loadModel(id, cb) {
+    var C = window.Cesium;
+    C.Model.fromGltfAsync({ url: 'models/' + id + '.glb?v=1', scene: G.widget.scene, minimumPixelSize: 0, incrementallyLoadTextures: false })
+      .then(function (m) { G.widget.scene.primitives.add(m); cb(m); }).catch(function () { cb(null); });
+  }
+  function orient(m, lat, lon, hgt, hdg, pit, rol) {
+    var C = window.Cesium, pos = C.Cartesian3.fromDegrees(lon, lat, hgt);
+    // our models point along +X; Cesium's heading/pitch/roll turns +X to the compass heading
+    m.modelMatrix = C.Transforms.headingPitchRollToFixedFrame(pos, new C.HeadingPitchRoll(hdg, pit, rol));
+  }
+  function animate(m, s, dt) {
+    if (!m.ready) return;
+    var C = window.Cesium;
+    spin += dt * (14 + (s ? s.thr : 0.6) * 40);
+    [['rotor', 'y'], ['tailrotor', 'z'], ['prop', 'x'], ['propL', 'x'], ['propR', 'x']].forEach(function (p) {
+      var n = m.getNode(p[0]); if (!n) return;
+      var r = p[1] === 'y' ? C.Matrix3.fromRotationY(spin) : p[1] === 'z' ? C.Matrix3.fromRotationZ(spin * 1.7) : C.Matrix3.fromRotationX(spin);
+      n.matrix = C.Matrix4.multiply(n.originalMatrix, C.Matrix4.fromRotationTranslation(r), new C.Matrix4());
+    });
+    var gear = m.getNode('gear'); if (gear && s) gear.show = !!s.gear;
+  }
+  G.hasModel = function () { return !!(models.mine && models.mine.m && models.mine.m.ready); };
+  G.placeModels = function (s, base, chase, dt) {
+    if (!G.ready) return;
+    var mine = models.mine;
+    if (!mine || mine.id !== s.ac.id) {
+      if (mine && mine.m) G.widget.scene.primitives.remove(mine.m);
+      models.mine = mine = { id: s.ac.id, m: null };
+      loadModel(s.ac.id, function (m) { if (models.mine === mine) mine.m = m; else if (m) G.widget.scene.primitives.remove(m); });
+    }
+    if (mine.m) { mine.m.show = chase; orient(mine.m, s.lat, s.lon, base + G.modelDrop(s), s.psi, s.th, s.ph); animate(mine.m, s, dt); }
+    // other pilots: real 3D aircraft too (nearest 15)
+    if (!FS.Sky) return;
+    var list = FS.Sky.list().map(function (o) { o.d = FS.geo.dist(s.lat, s.lon, o.lat, o.lon); return o; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 15), keep = {};
+    list.forEach(function (o) {
+      keep[o.id] = 1;
+      var e = others[o.id];
+      if (!e || e.ac !== o.ac) { if (e && e.m) G.widget.scene.primitives.remove(e.m); e = others[o.id] = { ac: o.ac, m: null }; loadModel(o.ac, function (m) { if (others[o.id] === e) e.m = m; else if (m) G.widget.scene.primitives.remove(m); }); }
+      if (e.m) {
+        var drop = meta && meta[o.ac] ? meta[o.ac].gearDrop : 2;
+        e.m.show = o.d < 30000;
+        orient(e.m, o.lat, o.lon, (G.ion ? o.alt + G.offset : o.alt - s.ground) + drop * 0.2, o.hdg * U.D2R, o.pit, o.rol); animate(e.m, null, dt);
+      }
+    });
+    for (var k in others) if (!keep[k]) { if (others[k].m) G.widget.scene.primitives.remove(others[k].m); delete others[k]; }
+  };
+  // ---------------------------------------------------------------- runways as real 3D ground objects (so aircraft sit on them)
+  var rwyPrims = null, rwyKey = '';
+  function runways(s) {
+    var C = window.Cesium, near = FS.nearbyAirports(s.lat, s.lon, 45), key = near.map(function (n) { return n.apt.icao; }).join(',') + '|' + Math.round(G.ion ? G.offset : s.ground);
+    if (key === rwyKey) return; rwyKey = key;
+    if (rwyPrims) G.widget.scene.primitives.remove(rwyPrims);
+    rwyPrims = new C.PrimitiveCollection(); G.widget.scene.primitives.add(rwyPrims);
+    var dark = [], white = [];
+    near.forEach(function (n) {
+      var apt = n.apt, hgt = (G.ion ? apt.elev + G.offset : apt.elev - s.ground) + 0.25;
+      apt.rwys.forEach(function (r) {
+        if (r.twin) return;
+        var L = r.len, w = r.wid / 2, hd = r.hdg;
+        var at = function (al, cr) { var p = FS.geo.offset(r.lat, r.lon, hd, al); p = FS.geo.offset(p[0], p[1], hd + 90, cr); return C.Cartesian3.fromDegrees(p[1], p[0], hgt); };
+        var quad = function (list, a0, a1, c0, c1) { list.push(new C.GeometryInstance({ geometry: new C.PolygonGeometry({ polygonHierarchy: new C.PolygonHierarchy([at(a0, c0), at(a1, c0), at(a1, c1), at(a0, c1)]), height: hgt, perPositionHeight: true }) })); };
+        quad(dark, 0, L, -w, w);
+        [[6, 50, 1], [L - 6, L - 50, -1]].forEach(function (e) {                       // threshold stripes at both ends
+          for (var i = -3; i <= 3; i++) if (i) quad(white, e[0], e[1], i * w / 4 - 1.2, i * w / 4 + 1.2);
+          quad(white, e[0] + e[2] * 294, e[0] + e[2] * 354, -w * 0.45 - 4, -w * 0.45 + 4);   // aiming point blocks
+          quad(white, e[0] + e[2] * 294, e[0] + e[2] * 354, w * 0.45 - 4, w * 0.45 + 4);
+        });
+        for (var d = 70; d < L - 70; d += 60) quad(white, d, d + 30, -0.5, 0.5);         // centre line
+        quad(white, 0, L, -w, -w + 0.8); quad(white, 0, L, w - 0.8, w);                    // edge lines
+      });
+    });
+    var app = function (c) { return new C.MaterialAppearance({ material: C.Material.fromType('Color', { color: C.Color.fromCssColorString(c) }), flat: true, translucent: false }); };
+    if (dark.length) rwyPrims.add(new C.Primitive({ geometryInstances: dark, appearance: app('#3D4249'), asynchronous: false }));
+    if (white.length) rwyPrims.add(new C.Primitive({ geometryInstances: white, appearance: app('#EDEDED'), asynchronous: false }));
+  }
   G.render = function () { if (G.ready) { try { G.widget.resize(); G.widget.render(); } catch (e) { G.ready = false; G.failed = 'The 3D view stopped: ' + e.message; } } };
   G.setVisible = function (on) { if (G.widget) G.widget.container.style.visibility = on ? 'visible' : 'hidden'; };
 })();

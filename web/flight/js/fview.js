@@ -35,6 +35,10 @@
   }
   function fillPoly(g, sp, col) { if (sp.length < 3) return; g.fillStyle = col; g.beginPath(); g.moveTo(sp[0][0], sp[0][1]); for (var i = 1; i < sp.length; i++) g.lineTo(sp[i][0], sp[i][1]); g.closePath(); g.fill(); }
 
+  // the chase camera: how far behind, how high, and how far around (shared with the 3D globe view)
+  FS.chase = { yaw: 0, pitch: 12 * D2R, zoom: 1 };
+  FS.chaseCam = function (s) { return { yaw: FS.chase.yaw, pitch: FS.chase.pitch, dist: (s.ac.len * 1.9 + 14) * FS.chase.zoom }; };
+
   // ------------------------------------------------------------------ world near the aircraft (refreshed every second)
   var cache = { t: -99, land: [], rwys: [] }, CAM = { e: 0, n: 0, h: 0 };
   function refreshNear(s, world) {
@@ -68,10 +72,10 @@
     if (s.t - cache.t > 1 || Math.abs(s.lat - cache.lat) > 0.05 || Math.abs(s.lon - cache.lon) > 0.05 || cache.t > s.t) refreshNear(s, world);
     var dn = FS.geo.enu(cache.lat, cache.lon, s.lat, s.lon);      // aircraft offset since the cache was built
     var camE = dn[0], camN = dn[1], camH = s.h + (chase ? 0 : ac.eye), psi = s.psi, th = s.th, ph = s.ph;
-    if (chase) {   // behind and a little above the aircraft, looking where it flies (no roll)
-      var back = ac.len * 2.2 + 18, up = ac.len * 0.5 + 4;
-      camE -= Math.sin(psi) * back; camN -= Math.cos(psi) * back; camH += up;
-      th = Math.atan2(-up * 0.7, back) + s.th * 0.6; ph = 0;
+    if (chase) {   // orbit camera around the aircraft (drag to look around, scroll/pinch to zoom)
+      var o = FS.chaseCam(s), hor = o.dist * Math.cos(o.pitch), yawA = psi + o.yaw;
+      camE -= Math.sin(yawA) * hor; camN -= Math.cos(yawA) * hor; camH += o.dist * Math.sin(o.pitch) + (FS.Globe && FS.Globe.modelDrop ? FS.Globe.modelDrop(s) : 0);
+      psi = yawA; th = -o.pitch; ph = 0;
     }
     var c = camera(psi, th, ph, W, H, opts.fov || 70), ground = s.ground;
     CAM = { e: camE, n: camN, h: camH };
@@ -79,7 +83,7 @@
     if (opts.globe) {      // realistic mode: the 3D globe draws sky and ground; we only add crisp runways, lights and the aircraft
       cache.rwys.forEach(function (R) { drawRunway(g, c, R, rel, s, true, opts.night); });
       drawOthers(g, c, rel, s);
-      if (chase) drawAircraft(g, c, s, rel, dn);
+      if (chase && !(FS.Globe.hasModel && FS.Globe.hasModel())) drawAircraft(g, c, s, rel, dn);   // the real 3D model replaces this
       weatherFx(g, W, H, opts);
       return c;
     }
@@ -169,7 +173,8 @@
     var P = function (al, cr) { return rel(a[0] + ux * al + nx * cr, a[1] + uy * al + ny * cr, h); };
     // only draw when it can be seen (within ~40 km)
     var mid = rel(a[0] + ux * L / 2, a[1] + uy * L / 2, h); if (mid[2] < -L) return;
-    fillPoly(g, polyScreen(c, [P(0, -w), P(L, -w), P(L, w), P(0, w)]), onPhoto ? 'rgba(58,62,68,0.88)' : '#4A4F57');
+    if (onPhoto) { lightsOnly(); return; }      // 3D world: the runway itself is a real 3D object; we only add lights
+    fillPoly(g, polyScreen(c, [P(0, -w), P(L, -w), P(L, w), P(0, w)]), '#4A4F57');
     // threshold stripes, centre line dashes, edge lines
     g.fillStyle = '#F2F2F2';
     [0, L].forEach(function (al0, k) {
@@ -179,6 +184,8 @@
       [-w * 0.45, w * 0.45].forEach(function (cr) { fillPoly(g, polyScreen(c, [P(al0 + dir * 300, cr - 4), P(al0 + dir * 360, cr - 4), P(al0 + dir * 360, cr + 4), P(al0 + dir * 300, cr + 4)]), '#F2F2F2'); });
     });
     if (mid[2] < 15000) for (var d = 70; d < L - 70; d += 60) fillPoly(g, polyScreen(c, [P(d, -0.5), P(d + 30, -0.5), P(d + 30, 0.5), P(d, 0.5)]), '#F2F2F2');
+    lightsOnly();
+    function lightsOnly() {
     // approach light bars (both ends) and PAPI (4 lights left of each threshold)
     [[0, 1, r], [L, -1, FS.twinOf(r)]].forEach(function (end) {
       var al0 = end[0], dir = end[1];
@@ -196,6 +203,7 @@
         g.fillStyle = j < reds ? '#FF3B30' : '#FFFFFF'; g.beginPath(); g.arc(lp[0], lp[1], lsz, 0, 7); g.fill();
       }
     });
+    }
   }
   // a simple solid aircraft for the chase view
   function drawAircraft(g, c, s, rel, dn) {
@@ -234,6 +242,7 @@
 
   // ------------------------------------------------------------------ glass cockpit overlay (PFD)
   FS.drawPFD = function (g, W, H, s, c, opts) {
+    if (opts.hud === 'simple') return simpleHud(g, W, H, s, opts);
     var ac = s.ac, ap = s.ap, sc = Math.max(0.75, Math.min(1.3, Math.min(W, H) / 560));
     g.save(); g.lineWidth = 2 * sc; g.font = 'bold ' + Math.round(13 * sc) + 'px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'middle';
     var cx = W / 2, cy = (H - (opts.bottom || 0)) * 0.48, pxDeg = c.F * Math.tan(D2R);
@@ -293,6 +302,35 @@
     if (!s.onGround && s.agl < 2500 * U.FT) { g.fillStyle = s.agl < 500 * U.FT ? '#FFD84A' : '#fff'; g.font = 'bold ' + Math.round(16 * sc) + 'px ui-monospace, Menlo, monospace'; g.textAlign = 'center'; g.fillText(Math.round(s.agl / U.FT) + ' ft', cx, cy + tapeH / 2 + 4 * sc); }
     g.restore();
   };
+  // clean, beginner-friendly display: four big readouts and the autopilot status, nothing else
+  function simpleHud(g, W, H, s, opts) {
+    var sc = Math.max(0.8, Math.min(1.25, Math.min(W, H) / 560)), ap = s.ap, ac = s.ac;
+    var boxes = [
+      ['SPEED', Math.round(s.ias) + '', 'kt', !ac.heli && (s.stall || s.ias < FS.vstall(s) * 1.05 && !s.onGround) ? '#FF6B6B' : '#fff'],
+      ['ALTITUDE', Math.round(s.h / U.FT).toLocaleString('en-US'), 'ft', '#fff'],
+      ['HEIGHT', s.onGround ? 'GROUND' : Math.round(s.agl / U.FT).toLocaleString('en-US'), s.onGround ? '' : 'ft', s.agl < 150 && !s.onGround ? '#FFD84A' : '#fff'],
+      ['HEADING', String(Math.round(s.psi * R2D) % 360 || 360).padStart(3, '0'), '°', '#fff'],
+      ['CLIMB', (s.vs > 0 ? '+' : '') + Math.round(s.vs / 50) * 50, 'ft/m', s.vs < -1500 ? '#FF6B6B' : '#fff']
+    ];
+    var bw = 104 * sc, bh = 50 * sc, gap = 8 * sc, tw = boxes.length * bw + (boxes.length - 1) * gap, x0 = (W - tw) / 2, y0 = 10 * sc;
+    g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
+    boxes.forEach(function (b, i) {
+      var x = x0 + i * (bw + gap);
+      g.fillStyle = 'rgba(8,18,30,0.62)'; roundRect(g, x, y0, bw, bh, 10 * sc); g.fill();
+      g.fillStyle = '#9FB7CC'; g.font = '700 ' + Math.round(10 * sc) + 'px system-ui, sans-serif'; g.fillText(b[0], x + bw / 2, y0 + 12 * sc);
+      var txt = b[1] + (b[2] ? ' ' + b[2] : ''), fs = 19 * sc; g.font = '800 ' + Math.round(fs) + 'px ui-monospace, Menlo, Consolas, monospace';
+      while (g.measureText(txt).width > bw - 10 * sc && fs > 10) { fs -= 1; g.font = '800 ' + Math.round(fs) + 'px ui-monospace, Menlo, Consolas, monospace'; }
+      g.fillStyle = b[3]; g.fillText(txt, x + bw / 2, y0 + 33 * sc);
+    });
+    // autopilot status line
+    var st = ap.on ? '🟢 AUTOPILOT ' + (ap.lat === 'LOC' && ap.loc ? 'LANDING' : ap.lat) + (ap.athr ? ' · SPEED ' + ap.spd : '') + ' · ALT ' + ap.alt.toLocaleString('en-US') : (ac.heli ? 'Collective ' + Math.round(s.thr * 100) + '%' : 'Thrust ' + Math.round(s.thr * 100) + '%');
+    g.font = '700 ' + Math.round(13 * sc) + 'px system-ui, sans-serif';
+    var w2 = g.measureText(st).width + 24 * sc;
+    g.fillStyle = ap.on ? 'rgba(20,83,45,0.75)' : 'rgba(8,18,30,0.55)'; roundRect(g, (W - w2) / 2, y0 + bh + 6 * sc, w2, 24 * sc, 12 * sc); g.fill();
+    g.fillStyle = '#fff'; g.fillText(st, W / 2, y0 + bh + 18 * sc);
+    g.restore();
+  }
+  function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   function tape(g, x, y, w, h, val, step, pxPer, unit, bug, sc, limits) {
     g.save(); g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(x, y, w, h);
     g.beginPath(); g.rect(x, y, w, h); g.clip();

@@ -8,6 +8,7 @@
   var prefs = load() || { aircraft: 'jet', dep: 'VABB', depRw: '27', dest: 'VAPO', destRw: '28', start: 'runway', invertP: false, sound: true };
   if (!prefs.gfx) prefs.gfx = 'real';
   if (!prefs.tod) prefs.tod = 'day';
+  if (!prefs.hud) prefs.hud = 'simple';
   if (!prefs.wx) prefs.wx = 'clear';
   if (!prefs.callsign) prefs.callsign = 'PILOT-' + Math.floor(100 + Math.random() * 900);
   // famous places: start in the air right there (alt = feet above sea level when there are no real mountains)
@@ -54,6 +55,16 @@
     txt = (txt || '').toLowerCase(); return FS.airports.find(function (x) { return (x.city || '').toLowerCase() === txt || x.name.toLowerCase().indexOf(txt) >= 0 && txt.length > 3; }) || null; }
   function buildMenu() {
     $('aptCount').textContent = fmt(FS.airports.length);
+    // one-tap flights for beginners
+    var qs = $('quickStart'); qs.innerHTML = '';
+    [['✈️ Take off', 'Airliner · Mumbai → Pune', function () { prefs.aircraft = 'jet'; prefs.dep = 'VABB'; prefs.depRw = '27'; prefs.dest = 'VAPO'; prefs.destRw = '28'; prefs.start = 'runway'; prefs.place = null; }],
+     ['🛬 Practice landing', 'Airliner · 10 NM from the runway', function () { prefs.aircraft = 'jet'; prefs.dep = 'VABB'; prefs.depRw = '27'; prefs.dest = 'VABB'; prefs.destRw = '27'; prefs.start = 'final'; prefs.place = null; }],
+     ['🚁 Helicopter', 'Fly over Kolkata\'s Howrah Bridge', function () { prefs.aircraft = 'heli'; prefs.place = '3'; }],
+     ['🏔️ Mount Everest', 'Business jet over the Himalayas', function () { prefs.aircraft = 'bizjet'; prefs.place = '1'; }]
+    ].forEach(function (q) {
+      var b = document.createElement('button'); b.innerHTML = '<b>' + q[0] + '</b><span>' + q[1] + '</span>';
+      b.onclick = function () { q[2](); savePrefs(); buildMenu(); $('flyBtn').click(); }; qs.appendChild(b);
+    });
     var acs = $('acs'); acs.innerHTML = '';
     Object.keys(FS.AIRCRAFT).forEach(function (id) {
       var a = FS.AIRCRAFT[id], el = document.createElement('div');
@@ -145,7 +156,8 @@
     map.follow = true; $('mapFollow').classList.add('on'); map.zoom = S.onGround ? 11 : 9; map.highlight = null; $('aptCard').style.display = 'none';
     lastDisc = null; S.apDisc = null;
     updateFcu(); audio.start();
-    if (S.ac.heli && view === 'cockpit') view = 'chase';
+    if ((S.ac.heli || prefs.gfx === 'real') && view === 'cockpit') view = 'chase';   // see your aircraft first
+    FS.chase.yaw = 0; FS.chase.pitch = 12 * D2R; FS.chase.zoom = 1;
     // helicopters have no flaps, gear, spoilers or reverse: hide those buttons
     document.querySelectorAll('#quick [data-k=flapsUp],#quick [data-k=flapsDn],#quick [data-k=gear],#quick [data-k=spoil],#quick [data-k=rev]').forEach(function (b) { b.style.display = S.ac.heli ? 'none' : ''; });
     $('thrBox').querySelector('small').textContent = S.ac.heli ? 'COLLECTIVE' : 'THRUST';
@@ -350,7 +362,23 @@
     if (!S || S.crashed || reportShown) return;
     paused = !paused; if (paused) show('pauseOv'); else hide('pauseOv');
   }
-  $('btnView').onclick = toggleView; $('btnPanel').onclick = togglePanel; $('btnPause').onclick = togglePause;
+  $('btnView').onclick = toggleView;
+  $('btnHud').onclick = function () { prefs.hud = prefs.hud === 'simple' ? 'full' : 'simple'; savePrefs(); toast(prefs.hud === 'simple' ? 'Simple display' : 'Full pilot instruments'); };
+  // drag on the view to look around your aircraft (chase view); wheel / pinch to zoom; double-tap to reset
+  (function () {
+    var vc = $('view'), pts = {}, lastTap = 0;
+    vc.addEventListener('pointerdown', function (e) { pts[e.pointerId] = [e.clientX, e.clientY]; vc.setPointerCapture(e.pointerId);
+      var now = performance.now(); if (now - lastTap < 300) { FS.chase.yaw = 0; FS.chase.pitch = 12 * D2R; FS.chase.zoom = 1; } lastTap = now; });
+    vc.addEventListener('pointermove', function (e) {
+      var p = pts[e.pointerId]; if (!p) return; var ids = Object.keys(pts);
+      if (ids.length === 2) { var o = pts[ids[0] === String(e.pointerId) ? ids[1] : ids[0]], d0 = Math.hypot(p[0] - o[0], p[1] - o[1]), d1 = Math.hypot(e.clientX - o[0], e.clientY - o[1]); if (d0 > 10) FS.chase.zoom = FS.clamp(FS.chase.zoom * d0 / d1, 0.35, 6); }
+      else { if (view !== 'chase') { view = 'chase'; } FS.chase.yaw += (e.clientX - p[0]) * 0.006; FS.chase.pitch = FS.clamp(FS.chase.pitch + (e.clientY - p[1]) * 0.004, -0.15, 1.3); }
+      pts[e.pointerId] = [e.clientX, e.clientY];
+    });
+    var up = function (e) { delete pts[e.pointerId]; };
+    vc.addEventListener('pointerup', up); vc.addEventListener('pointercancel', up);
+    vc.addEventListener('wheel', function (e) { e.preventDefault(); FS.chase.zoom = FS.clamp(FS.chase.zoom * Math.pow(1.0015, e.deltaY), 0.35, 6); }, { passive: false });
+  })(); $('btnPanel').onclick = togglePanel; $('btnPause').onclick = togglePause;
   $('resumeBtn').onclick = togglePause;
   $('restartBtn').onclick = function () { if (lastOpts) startFlight(lastOpts); };
   $('newBtn2').onclick = $('btnNew').onclick = function () { paused = false; hide('pauseOv'); hide('reportOv'); S = null; buildMenu(); show('menu'); };
@@ -423,7 +451,7 @@
       ['GEAR', ac.fixedGear ? 'FIXED' : '<span class="g3"><i class="' + gearCls + '"></i><i class="' + gearCls + '"></i><i class="' + gearCls + '"></i></span>'],
       ['SPOILERS', s.spoilers ? '<span style="color:#FFB020">OUT</span>' : 'IN'],
       ['BRAKES', s.parking ? '<span style="color:#EF4444">PARK</span>' : (s.brake > 0.1 ? '<span style="color:#FFB020">ON</span>' : 'OFF')],
-      ['G/S', s.dest && !s.onGround ? papiText(s) : '—']
+      ['G/S', s.dest && !s.onGround && !ac.heli ? papiText(s) : '—']
     ];
     var html = chips.map(function (c) { return '<div class="chip"><small>' + c[0] + '</small>' + c[1] + '</div>'; }).join('');
     if ($('sys')._h !== html) { $('sys').innerHTML = html; $('sys')._h = html; }
@@ -448,7 +476,7 @@
     $('mapInfo').innerHTML = 'GS ' + fmt(gs) + ' kt · ALT ' + fmt(s.h / FT) + ' ft<br>' + (wp ? 'Next ' + wp.name + ' ' + wpd.toFixed(1) + ' NM<br>' : '') +
       (s.dest ? 'To ' + s.dest.apt.icao + ' ' + fmt(dd) + ' NM' + (ete ? ' · ' + fmt(ete) + ' min' : '') : '');
     $('flightInfo').innerHTML = s.ac.name + ' · ' + s.dep.apt.icao + ' → ' + (s.dest ? s.dest.apt.icao + ' (RWY ' + s.dest.id + ')' : '—') + '<br>Flight time ' + Math.floor(s.t / 60) + ':' + String(Math.floor(s.t % 60)).padStart(2, '0') +
-      ' · Vstall ' + Math.round(FS.vstall(s)) + ' kt · Vref ' + s.ac.vref + ' kt';
+      (s.ac.heli ? ' · hover ≈ ' + Math.round(FS.HOVER(s.ac) * 100) + '% collective' : ' · Vstall ' + Math.round(FS.vstall(s)) + ' kt · Vref ' + s.ac.vref + ' kt');
   }
 
   // ================================================================== landing / crash report
@@ -541,11 +569,11 @@
     vg.setTransform(dpr, 0, 0, dpr, 0, 0);
     var real = S && prefs.gfx === 'real' && FS.Globe.ready, fov = W < 700 ? 75 : 68;
     FS.Globe.setVisible(!!real);
-    if (real) { FS.Globe.update(S, { view: view, fov: fov }); FS.Globe.render(); vg.clearRect(0, 0, W, H); }
+    if (real) { FS.Globe.update(S, { view: view, fov: fov, dt: dt }); FS.Globe.render(); vg.clearRect(0, 0, W, H); }
     if (S) {
       var tod = lastOpts && lastOpts.tod || 'day', wx = lastOpts && lastOpts.wx || 'clear';
       var cam = FS.drawView(vg, W, H, S, WORLD, { view: view, fov: fov, globe: real, tod: tod, weather: wx, night: real ? 0 : { night: 1, dusk: 0.3, dawn: 0.25 }[tod] || 0 });
-      FS.drawPFD(vg, W, H, S, cam, { view: view, bottom: H < 430 ? 70 : (W < 900 ? 112 : 108) });   // keep the heading scale above the buttons
+      FS.drawPFD(vg, W, H, S, cam, { view: view, hud: prefs.hud, bottom: H < 430 ? 70 : (W < 900 ? 112 : 108) });   // keep the heading scale above the buttons
       if (S.crashed) { vg.fillStyle = 'rgba(120,0,0,0.35)'; vg.fillRect(0, 0, W, H); }
     } else { vg.fillStyle = '#0B1A2A'; vg.fillRect(0, 0, W, H); }
     mapT -= dt; panelT -= dt;

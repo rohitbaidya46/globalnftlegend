@@ -18,9 +18,12 @@
       FS.loadAirports(d[0]); WORLD = d[1];
       map = new FS.MapView($('map'), { onPick: showAptCard });
       map.setWorld(WORLD);
+      // satellite map: Google if a key is set, otherwise free satellite photos (no key needed)
+      map.freePhotos = prefs.mapPhotos !== false;
+      $('mapSat').style.display = ''; $('mapSat').classList.toggle('on', map.freePhotos);
       if (CFG.googleMapsKey) map.useGoogle(CFG.googleMapsKey, $('gmap'), function (err) {
-        if (err) { toast(err, 6); return; }
-        $('mapSat').style.display = ''; $('mapSat').classList.add('on');
+        if (err) { toast(err + ' Using the free satellite photos instead.', 6); return; }
+        map.satellite = map.freePhotos; map.dirty = true;
       });
       $('loading').style.display = 'none';
       buildMenu(); show('menu');
@@ -281,7 +284,11 @@
   function timeOk() { if (!S || S.onGround) return false; var dd = S.dest ? FS.geo.dist(S.lat, S.lon, S.dest.lat, S.dest.lon) / NM : 999; return (S.agl > 3000 || S.ap.on) && dd > 30; }
   $('mapIn').onclick = function () { map.zoomBy(1); }; $('mapOut').onclick = function () { map.zoomBy(-1); };
   $('mapFollow').onclick = function () { map.follow = !map.follow; this.classList.toggle('on', map.follow); };
-  $('mapSat').onclick = function () { map.satellite = !map.satellite; this.classList.toggle('on', map.satellite); map.dirty = true; };
+  $('mapSat').onclick = function () {
+    map.freePhotos = !map.freePhotos; if (map.gmap) map.satellite = map.freePhotos;
+    prefs.mapPhotos = map.freePhotos; savePrefs(); this.classList.toggle('on', map.freePhotos); map.dirty = true;
+    toast(map.freePhotos ? 'Satellite map' : 'Simple map');
+  };
 
   // ================================================================== map airport card
   function showAptCard(a) {

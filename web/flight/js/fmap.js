@@ -71,6 +71,36 @@
     document.head.appendChild(sc);
   };
   MapView.prototype.onGoogle = function () { return !!(this.gmap && this.satellite); };
+  // free satellite photos (no key): Sentinel-2 cloudless 2016 by EOX, CC BY 4.0. Photos exist up to zoom 14,
+  // closer than that the zoom-14 photo is simply enlarged.
+  var TILE_URL = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg', tiles = {}, tileCount = 0;
+  function tile(z, x, y, onload) {
+    var k = z + '/' + x + '/' + y, t = tiles[k];
+    if (t) { t.used = Date.now(); return t.ok ? t.img : null; }
+    if (tileCount > 400) {          // forget the oldest photos so memory stays small on phones
+      var ks = Object.keys(tiles).sort(function (a, b) { return tiles[a].used - tiles[b].used; });
+      ks.slice(0, 120).forEach(function (q) { delete tiles[q]; }); tileCount = Object.keys(tiles).length;
+    }
+    t = tiles[k] = { img: new Image(), ok: false, used: Date.now() }; tileCount++;
+    t.img.crossOrigin = 'anonymous';
+    t.img.onload = function () { t.ok = true; onload(); };
+    t.img.onerror = function () { t.failed = true; };
+    t.img.src = TILE_URL.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+    return null;
+  }
+  MapView.prototype.drawPhotos = function (g, W, H, cx, cy, S) {
+    var self = this, zf = Math.max(0, Math.min(14, Math.round(this.zoom))), n = Math.pow(2, zf), size = S / n;
+    var x0 = Math.floor((cx - W / 2 / S) * n), x1 = Math.floor((cx + W / 2 / S) * n), y0 = Math.max(0, Math.floor((cy - H / 2 / S) * n)), y1 = Math.min(n - 1, Math.floor((cy + H / 2 / S) * n));
+    var done = function () { self.dirty = true; };
+    for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) {
+      var xx = ((x % n) + n) % n, img = tile(zf, xx, y, done), sx = W / 2 + (x / n - cx) * S, sy = H / 2 + (y / n - cy) * S;
+      if (img) g.drawImage(img, Math.floor(sx), Math.floor(sy), Math.ceil(size) + 1, Math.ceil(size) + 1);
+      else if (zf > 0) {           // while loading: show the enlarged lower-zoom photo if we already have it
+        var pz = zf - 1, px = xx >> 1, py = y >> 1, pk = tiles[pz + '/' + px + '/' + py];
+        if (pk && pk.ok) g.drawImage(pk.img, (xx & 1) * 128, (y & 1) * 128, 128, 128, Math.floor(sx), Math.floor(sy), Math.ceil(size) + 1, Math.ceil(size) + 1);
+      }
+    }
+  };
   MapView.prototype.scale = function () { return 256 * Math.pow(2, this.onGoogle() ? Math.round(this.zoom) : this.zoom); };
   MapView.prototype.panBy = function (dx, dy) {
     var S = this.scale(); this.lon -= dx / S * 360; this.lon = ((this.lon + 540) % 360) - 180;
@@ -91,15 +121,17 @@
     this.W = W; this.H = H;
     var g = this.g; g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.follow && s) { this.lat = s.lat; this.lon = s.lon; }
-    var sat = this.onGoogle();
+    var sat = this.onGoogle(), photo = !sat && this.freePhotos;
     if (this.gmap) { this.gmap.getDiv().style.visibility = sat ? 'visible' : 'hidden'; if (sat) this.gmap.moveCamera({ center: { lat: this.lat, lng: this.lon }, zoom: Math.round(this.zoom) }); }
     var S = this.scale(), cx = mx(this.lon), cy = my(this.lat), self = this;
     var vx0 = cx - W / 2 / S, vx1 = cx + W / 2 / S, vy0 = cy - H / 2 / S, vy1 = cy + H / 2 / S;
     var tx = function (x) { return W / 2 + (x - cx) * S; }, ty = function (y) { return H / 2 + (y - cy) * S; };
     // sea (or a transparent canvas over the Google satellite picture)
-    if (sat) g.clearRect(0, 0, W, H); else { g.fillStyle = '#AFD6F2'; g.fillRect(0, 0, W, H); }
+    if (sat) g.clearRect(0, 0, W, H); else { g.fillStyle = photo ? '#1E3B52' : '#AFD6F2'; g.fillRect(0, 0, W, H); }
+    if (photo) this.drawPhotos(g, W, H, cx, cy, S);
     var w = sat ? null : this.world;
-    LIGHT = !sat;
+    if (photo && w) w = { mland: [], mlakes: [], mborders: w.mborders, mcities: w.mcities };   // photo + borders + city names
+    LIGHT = !(sat || photo);
     function shapes(list, fill, stroke, dash, lw) {
       list.forEach(function (sh) {
         var bb = sh.bb; if (bb[2] < vx0 || bb[0] > vx1 || bb[3] < vy0 || bb[1] > vy1) return;
@@ -195,6 +227,7 @@
     }
     // scale bar
     var mpp = 40075016 * Math.cos(this.lat * D2R) / S, nm = mpp * 120 / 1852, nice = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find(function (v) { return v >= nm / 2; }) || 2000;
+    if (photo) { g.font = '10px system-ui'; var cr = 'Sentinel-2 cloudless 2016 by EOX (CC BY 4.0)', cw = g.measureText(cr).width; g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect(W - cw - 10, H - 16, cw + 10, 16); g.fillStyle = '#222'; g.fillText(cr, W - cw - 5, H - 8); }
     var px = nice * 1852 / mpp, by = sat ? H - 30 : H;     // stay clear of the Google logo
     g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(8, by - 28, px + 16, 22);
     g.strokeStyle = '#222'; g.lineWidth = 2; g.beginPath(); g.moveTo(16, by - 12); g.lineTo(16 + px, by - 12); g.moveTo(16, by - 16); g.lineTo(16, by - 8); g.moveTo(16 + px, by - 16); g.lineTo(16 + px, by - 8); g.stroke();

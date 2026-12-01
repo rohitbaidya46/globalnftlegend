@@ -41,7 +41,8 @@
         map.satellite = map.freePhotos; map.dirty = true;
       });
       $('loading').style.display = 'none';
-      buildMenu(); show('menu');
+      buildMenu();
+      FS.homeReady();               // kid-friendly home screen with the Flight School (fschool.js)
       requestAnimationFrame(loop);
     }).catch(function (e) { $('loadTxt').textContent = 'Could not load the map data. Check your connection and reload. (' + e.message + ')'; });
 
@@ -167,7 +168,8 @@
       toast('Loading the 3D world…', 4);
       FS.Globe.load($('globe'), function (err) { if (err) { toast(err + ' · using simple graphics', 6); } else applyWorld(); });
     } else if (FS.Globe.ready) applyWorld();
-    if (S.ac.heli) toast(S.onGround ? 'Raise the collective (+ or the thrust lever) to about ' + Math.round(FS.HOVER(S.ac) * 100) + '% to lift off. Q/E turn the nose.' : 'Hovering. Nose down (↑) to fly forward, Q/E to turn.', 7);
+    if (opts.quiet) { /* Flight School: the instructor explains instead */ }
+    else if (S.ac.heli) toast(S.onGround ? 'Raise the collective (+ or the thrust lever) to about ' + Math.round(FS.HOVER(S.ac) * 100) + '% to lift off. Q/E turn the nose.' : 'Hovering. Nose down (↑) to fly forward, Q/E to turn.', 7);
     else toast(opts.startAt ? 'Flying over ' + opts.startAt.name + '. Enjoy the view!' : opts.start === 'runway' ? 'Release the parking brake (P), full thrust, rotate at ' + S.ac.vr + ' kt' : (opts.start === 'final' ? 'Fly the glide slope: watch the PAPI lights. Gear and flaps are down.' : 'Autopilot is flying. Explore the panel!'), 6);
   }
 
@@ -381,7 +383,8 @@
   })(); $('btnPanel').onclick = togglePanel; $('btnPause').onclick = togglePause;
   $('resumeBtn').onclick = togglePause;
   $('restartBtn').onclick = function () { if (lastOpts) startFlight(lastOpts); };
-  $('newBtn2').onclick = $('btnNew').onclick = function () { paused = false; hide('pauseOv'); hide('reportOv'); S = null; buildMenu(); show('menu'); };
+  $('newBtn2').onclick = $('btnNew').onclick = function () { paused = false; hide('pauseOv'); hide('reportOv'); S = null; FS.school.stop(); FS.showHome(); };
+  $('menuHome').onclick = function () { hide('menu'); FS.showHome(); };
   $('btnHelp').onclick = function () { show('help'); };
   $('btnSound').onclick = function () { prefs.sound = !prefs.sound; savePrefs(); this.textContent = prefs.sound ? '🔊' : '🔇'; audio.apply(); };
   $('btnSound').textContent = prefs.sound ? '🔊' : '🔇';
@@ -486,6 +489,7 @@
       html = '<h2 style="color:#F87171">💥 Crash</h2><p><b>' + s.crashWhy + '.</b></p><p class="muted">Tips: gear DOWN (3 green), flaps for landing, speed about ' + s.ac.vref + ' kt, sink rate under 700 ft/min, wings level, and aim for the runway centre line. Follow the PAPI: 2 white + 2 red = on slope.</p>';
     } else {
       var r = FS.landingReport(s), best = bestLanding(r);
+      if (!s.awarded) { s.awarded = true; FS.awardLanding(r.grade); }
       html = '<h2>🛬 Landing report</h2><div class="grade" style="color:' + ({ 'A+': '#22C55E', A: '#22C55E', B: '#84CC16', C: '#FFB020', D: '#F87171' }[r.grade]) + '">' + r.grade + '</div>' +
         '<p style="text-align:center"><b>' + r.words + '</b></p><table class="report" style="margin:auto">' +
         '<tr><td>Touchdown rate</td><td>' + r.vs + ' ft/min</td></tr><tr><td>Speed at touchdown</td><td>' + r.ias + ' kt</td></tr><tr><td>Bank</td><td>' + r.bank + '°</td></tr>' +
@@ -495,7 +499,7 @@
     html += '<div class="row" style="justify-content:center;margin-top:10px"><button class="big primary" id="againBtn">↻ Fly again</button><button class="big" id="newBtn3">🛫 New flight</button></div>';
     box.innerHTML = html; show('reportOv'); reportShown = true;
     $('againBtn').onclick = function () { startFlight(lastOpts); };
-    $('newBtn3').onclick = function () { hide('reportOv'); S = null; buildMenu(); show('menu'); };
+    $('newBtn3').onclick = function () { hide('reportOv'); S = null; FS.school.stop(); FS.showHome(); };
   }
   function bestLanding(r) {
     var k = 'best_' + S.ac.id, order = ['D', 'C', 'B', 'A', 'A+'], cur = prefs[k];
@@ -585,6 +589,11 @@
     if (S && !paused) FS.Sky.sendPos(S);
     requestAnimationFrame(loop);
   }
+  // used by the Flight School / home screen (fschool.js)
+  FS.ui = {
+    startFlight: function (o) { o.wind = o.wind || { dir: 0, spd: 0 }; o.turb = o.turb || 0; o.tod = o.tod || prefs.tod || 'day'; o.wx = o.wx || 'clear'; hide('menu'); hide('reportOv'); startFlight(o); },
+    showMenu: function () { buildMenu(); show('menu'); }, toast: function (m, sec) { toast(m, sec); }, S: function () { return S; }, prefs: prefs
+  };
   // test hook for automated checks
   window.SkyLegend = { get S() { return S; }, startFlight: startFlight, act: act, toggleAP: toggleAP, fcu: fcu, toggleAPPR: toggleAPPR, setLat: setLat, toggleATHR: toggleATHR };
 })();

@@ -92,7 +92,7 @@
   FS.airports = []; var grid = {};
   FS.loadAirports = function (rows) {
     FS.airports = rows.map(function (r) {
-      var a = { icao: r[0], name: r[1], city: r[2], country: r[3], lat: r[4], lon: r[5], elev: r[6] * FT, big: !!r[7], rwys: [] };
+      var a = { icao: r[0], name: r[1], city: r[2], country: r[3], lat: r[4], lon: r[5], elev: r[6] * FT, big: !!r[7], rwys: [], region: r[9] || '', intl: r[10] ? 1 : 0 };
       r[8].forEach(function (w) {
         var len = dist(w[1], w[2], w[4], w[5]), wid = Math.max(18, w[7]);   // threshold-to-threshold length (the listed length can include overruns)
         // each strip can be used in both directions: store both "runway ends" (threshold = where you land)
@@ -136,7 +136,7 @@
     s.wind = opts.wind || { dir: 0, spd: 0 }; s.turb = opts.turb || 0;
     if (ac.heli) { s.parking = false; s.ve = 0; s.vn = 0; s.vu = 0; s.flaps = 0; }
     if (opts.startAt) placeAt(s, opts.startAt);
-    else if (opts.start === 'final' && dest) placeOnFinal(s, dest, ac.heli ? 3 : 10);
+    else if (opts.start === 'final' && dest) placeOnFinal(s, dest, opts.finalNm || (ac.heli ? 3 : 10));
     else if (opts.start === 'cruise' && dest) placeCruise(s);
     s.ground = FS.groundElev(s.lat, s.lon); s.agl = s.h - s.ground;
     return s;

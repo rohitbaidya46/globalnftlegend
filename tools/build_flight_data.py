@@ -23,7 +23,8 @@ for a in csv.DictReader(open(src / "airports.csv", encoding="utf-8")):
     code = a["icao_code"] or a["gps_code"] or a["ident"]
     if len(code) != 4:
         continue
-    apts[a["ident"]] = {"c": code, "n": a["name"], "m": a["municipality"], "k": a["iso_country"], "big": big,
+    apts[a["ident"]] = {"c": code, "n": a["name"], "m": a["municipality"], "k": a["iso_country"], "big": big, "reg": a["iso_region"],
+                        "intl": 1 if "international" in a["name"].lower() else 0,
                         "lat": round(float(a["latitude_deg"]), 5), "lon": round(float(a["longitude_deg"]), 5),
                         "e": int(float(a["elevation_ft"] or 0)), "r": []}
 for r in csv.DictReader(open(src / "runways.csv", encoding="utf-8")):
@@ -40,9 +41,15 @@ rows = []
 for ap in apts.values():
     if not ap["r"]:
         continue
-    rows.append([ap["c"], ap["n"], ap["m"], ap["k"], ap["lat"], ap["lon"], ap["e"], 1 if ap["big"] else 0, ap["r"]])
+    rows.append([ap["c"], ap["n"], ap["m"], ap["k"], ap["lat"], ap["lon"], ap["e"], 1 if ap["big"] else 0, ap["r"], ap["reg"], ap["intl"]])
 rows.sort(key=lambda r: (-r[7], r[0]))
 json.dump(rows, open(out / "airports.json", "w"), separators=(",", ":"), ensure_ascii=False)
+# names of the countries and states/regions that have airports in the list (for the "my state" picker)
+used_reg = {r[9] for r in rows}; used_cty = {r[3] for r in rows}
+regions = {x["code"]: x["name"] for x in csv.DictReader(open(src / "regions.csv", encoding="utf-8")) if x["code"] in used_reg}
+countries = {x["code"]: x["name"] for x in csv.DictReader(open(src / "countries.csv", encoding="utf-8")) if x["code"] in used_cty}
+json.dump({"regions": regions, "countries": countries}, open(out / "places.json", "w"), separators=(",", ":"), ensure_ascii=False)
+print("places:", len(regions), "regions,", len(countries), "countries")
 print("airports:", len(rows), "India:", sum(1 for r in rows if r[3] == "IN"))
 
 # ------------------------------------------------------------------ world map (simplified so it loads fast on phones)

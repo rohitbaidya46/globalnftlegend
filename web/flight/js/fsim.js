@@ -36,8 +36,33 @@
       cd0: 0.022, k: 0.045, a: 5.4, cl0: 0.2, clmax: 1.5, flaps: [['UP', 0, 0], ['1', 0.3, 0.004], ['2', 0.55, 0.01], ['3', 0.75, 0.02], ['FULL', 1.0, 0.045]],
       fixedGear: false, gearCd: 0.018, vr: 145, vref: 135, vmo: 340, qmax: 5, pmax: 12, maxBank: 33, eye: 4.5, len: 38, span: 34,
       cruiseAlt: 35000, cruiseSpd: 280, climbSpd: 250, vs: 2000, toFlaps: 2, ldgFlaps: 4, ceiling: 39000, color: '#FFFFFF', accent: '#7B4FD1'
+    },
+    bizjet: {
+      id: 'bizjet', name: 'Skyline Bizjet', kind: 'Midsize business jet · quick and nimble', m: 9000, S: 24, Tmax: 32000, jet: true,
+      cd0: 0.022, k: 0.05, a: 5.5, cl0: 0.15, clmax: 1.4, flaps: [['UP', 0, 0], ['8', 0.25, 0.005], ['20', 0.5, 0.014], ['40', 0.8, 0.04]],
+      fixedGear: false, gearCd: 0.016, vr: 120, vref: 125, vmo: 330, qmax: 7, pmax: 25, maxBank: 35, eye: 2.2, len: 18, span: 14,
+      cruiseAlt: 39000, cruiseSpd: 250, climbSpd: 240, vs: 2500, toFlaps: 1, ldgFlaps: 3, ceiling: 45000, color: '#1E2330', accent: '#D4AF37'
+    },
+    heavy: {
+      id: 'heavy', name: 'Titan 4 Heavy', kind: 'Four-engine jumbo · long haul giant', m: 300000, S: 511, Tmax: 1080000, jet: true,
+      cd0: 0.021, k: 0.042, a: 5.2, cl0: 0.2, clmax: 1.45, flaps: [['UP', 0, 0], ['5', 0.35, 0.006], ['10', 0.6, 0.012], ['20', 0.85, 0.024], ['30', 1.05, 0.05]],
+      fixedGear: false, gearCd: 0.02, vr: 165, vref: 150, vmo: 365, qmax: 3.5, pmax: 8, maxBank: 30, eye: 9, len: 70, span: 68,
+      cruiseAlt: 36000, cruiseSpd: 290, climbSpd: 260, vs: 1800, toFlaps: 2, ldgFlaps: 4, ceiling: 43000, color: '#F4F4F4', accent: '#C0392B'
+    },
+    fighter: {
+      id: 'fighter', name: 'Striker Fighter', kind: 'Single-seat jet fighter · rolls fast, very powerful', m: 12000, S: 28, Tmax: 125000, jet: true,
+      cd0: 0.02, k: 0.12, a: 3.6, cl0: 0, clmax: 1.6, flaps: [['UP', 0, 0], ['TO', 0.3, 0.01]],
+      fixedGear: false, gearCd: 0.02, vr: 150, vref: 150, vmo: 750, qmax: 20, pmax: 180, maxBank: 90, maxPitch: 60, aerobatic: true, eye: 1.4, len: 15, span: 10,
+      cruiseAlt: 30000, cruiseSpd: 400, climbSpd: 350, vs: 6000, toFlaps: 1, ldgFlaps: 1, ceiling: 50000, color: '#8A949E', accent: '#2C3E50'
+    },
+    heli: {
+      id: 'heli', name: 'Kestrel Utility Helicopter', kind: 'Light helicopter · hover, take off and land anywhere', heli: true, m: 2300, S: 10,
+      liftRatio: 1.65, maxTilt: 28, dragH: 2.3, dragV: 90, flaps: [['—', 0, 0]], cd0: 0, k: 0, a: 0, cl0: 0, clmax: 1, Tmax: 0,
+      fixedGear: true, gearCd: 0, vr: 0, vref: 0, vmo: 150, qmax: 40, pmax: 40, maxBank: 28, eye: 1.6, len: 12, span: 10,
+      cruiseAlt: 1500, cruiseSpd: 110, climbSpd: 70, vs: 800, toFlaps: 0, ldgFlaps: 0, ceiling: 15000, color: '#C0392B', accent: '#1F1F1F'
     }
   };
+  FS.HOVER = function (ac) { return 1 / ac.liftRatio; };   // collective needed to hover (≈61%)
 
   // ------------------------------------------------------------------ geography helpers (spherical earth)
   var RE = 6371000;
@@ -89,7 +114,11 @@
   };
   FS.findAirport = function (code) { code = (code || '').toUpperCase(); for (var i = 0; i < FS.airports.length; i++) if (FS.airports[i].icao === code) return FS.airports[i]; return null; };
   // ground height: the nearest airport's elevation (no mountains in this version)
-  FS.groundElev = function (lat, lon) { var n = FS.nearbyAirports(lat, lon, 150); return n.length ? n[0].apt.elev : 0; };
+  // With the realistic 3D world (Cesium terrain), FS.terrainAt(lat, lon) gives the real ground height.
+  FS.groundElev = function (lat, lon) {
+    if (FS.terrainAt) { var t = FS.terrainAt(lat, lon); if (t !== undefined && t !== null && isFinite(t)) return t; }
+    var n = FS.nearbyAirports(lat, lon, 150); return n.length ? n[0].apt.elev : 0;
+  };
 
   // ------------------------------------------------------------------ the aircraft state
   FS.newFlight = function (opts) {
@@ -104,7 +133,10 @@
       route: buildRoute(dep, dest, ac)
     };
     // start in the air on a 10 NM final, or at cruise half-way
-    if (opts.start === 'final' && dest) placeOnFinal(s, dest, 10);
+    s.wind = opts.wind || { dir: 0, spd: 0 }; s.turb = opts.turb || 0;
+    if (ac.heli) { s.parking = false; s.ve = 0; s.vn = 0; s.vu = 0; s.flaps = 0; }
+    if (opts.startAt) placeAt(s, opts.startAt);
+    else if (opts.start === 'final' && dest) placeOnFinal(s, dest, ac.heli ? 3 : 10);
     else if (opts.start === 'cruise' && dest) placeCruise(s);
     s.ground = FS.groundElev(s.lat, s.lon); s.agl = s.h - s.ground;
     return s;
@@ -128,6 +160,17 @@
     s.V = (ac.vref + 15) * KT; s.onGround = false; s.parking = false; s.gear = true; s.flaps = ac.ldgFlaps;
     s.gam = -3 * D2R; s.th = s.gam + 4 * D2R; s.thr = 0.45; s.ap.wp = s.route.length - 2; s.ap.hdg = Math.round(rw.hdg);
     s.ap.alt = Math.round((s.h / FT) / 100) * 100; s.ap.spd = ac.vref + 5;
+    if (ac.heli) { s.h = rw.apt.elev + 500 * FT; s.V = 60 * KT; s.ve = Math.sin(s.psi) * s.V; s.vn = Math.cos(s.psi) * s.V; s.vu = 0; s.th = -4 * D2R; s.thr = FS.HOVER(ac); s.ap.spd = 60; }
+  }
+  // start in the air over any place (landmarks, "fly near me")
+  function placeAt(s, p) {
+    var ac = s.ac, g = FS.groundElev(p.lat, p.lon);
+    s.lat = p.lat; s.lon = p.lon; s.psi = (p.hdg || 0) * D2R; s.h = Math.max(g + (p.agl || 450), (p.alt || 0) * FT);
+    s.onGround = false; s.parking = false; s.gear = ac.fixedGear; s.flaps = 0; s.th = 2 * D2R; s.gam = 0;
+    if (ac.heli) { s.V = 0; s.ve = 0; s.vn = 0; s.vu = 0; s.thr = FS.HOVER(ac); s.th = 0; }
+    else { s.V = (ac.climbSpd + 10) * KT / Math.sqrt(rho(s.h) / 1.225); s.thr = 0.65; }
+    s.ap.alt = Math.round(s.h / FT / 100) * 100; s.ap.spd = ac.heli ? 0 : ac.climbSpd; s.ap.hdg = Math.round(p.hdg || 0) || 360; s.ap.lat = 'HDG';
+    s.freeFlight = true;
   }
   function placeCruise(s) {
     var a = s.route[1], b = s.route[2], ac = s.ac;
@@ -137,6 +180,7 @@
     s.onGround = false; s.parking = false; s.gear = ac.fixedGear; s.flaps = 0; s.thr = 0.7; s.th = 2.5 * D2R;
     s.ap.wp = 2; s.ap.alt = ac.cruiseAlt; s.ap.spd = ac.cruiseSpd; s.ap.hdg = Math.round(s.psi * R2D);
     s.ap.on = true; s.ap.athr = true; s.ap.lat = 'NAV'; s.ap.vert = 'ALT'; s.ap.thrI = 0.7;
+    if (ac.heli) { s.ve = Math.sin(s.psi) * s.V; s.vn = Math.cos(s.psi) * s.V; s.vu = 0; s.th = -8 * D2R; s.thr = FS.HOVER(ac); }
   }
 
   // ------------------------------------------------------------------ aerodynamics
@@ -163,6 +207,7 @@
   // ------------------------------------------------------------------ one physics step
   FS.step = function (s, dt) {
     if (s.crashed || s.done) return;
+    if (s.ac.heli) return stepHeli(s, dt);
     var ac = s.ac, W = ac.m * G, sig = rho(s.h) / 1.225, rh = rho(s.h);
     var stickP = s.stickP, stickR = s.stickR;
     if (s.ap.on) autopilot(s, dt); else { s.apP = 0; s.apR = 0; }
@@ -177,8 +222,11 @@
       else s.th = 0;
       if (s.th > 11 * D2R && ac.jet) warn(s, 'TAIL STRIKE RISK');
     } else {
-      s.th = clamp(s.th + cmdP * ac.qmax * D2R * dt, -25 * D2R, 30 * D2R);
-      s.ph = clamp(s.ph + cmdR * ac.pmax * D2R * dt, -67 * D2R, 67 * D2R);
+      var mp = (ac.maxPitch || 30) * D2R;
+      s.th = clamp(s.th + cmdP * ac.qmax * D2R * dt, -mp, mp);
+      if (ac.aerobatic) { s.ph += cmdR * ac.pmax * D2R * dt; s.ph = Math.atan2(Math.sin(s.ph), Math.cos(s.ph)); }   // full rolls
+      else s.ph = clamp(s.ph + cmdR * ac.pmax * D2R * dt, -67 * D2R, 67 * D2R);
+      if (s.turb) { s.th += (Math.random() - 0.5) * s.turb * 0.004; s.ph += (Math.random() - 0.5) * s.turb * 0.008; }
     }
     var alpha = s.th - s.gam; s.alpha = alpha;
     var q = 0.5 * rh * s.V * s.V;
@@ -212,24 +260,106 @@
       s.airTime += dt;
     }
     s.psi = ((s.psi % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    // move over the earth
-    var gs = s.V * Math.cos(s.gam), dn = gs * Math.cos(s.psi) * dt, de = gs * Math.sin(s.psi) * dt;
-    s.lat += dn / RE * R2D; s.lon += de / (RE * Math.cos(s.lat * D2R)) * R2D;
-    if (s.lon > 180) s.lon -= 360; if (s.lon < -180) s.lon += 360;
+    // move over the earth (air movement + the wind)
+    var gs = s.V * Math.cos(s.gam), w = windVec(s), dn = (gs * Math.cos(s.psi) + (s.onGround ? 0 : w[1])) * dt, de = (gs * Math.sin(s.psi) + (s.onGround ? 0 : w[0])) * dt;
+    move(s, de, dn);
     s.t += dt;
-    s.groundT = (s.groundT || 0) - dt;
-    if (s.groundT <= 0) { s.groundT = 1; s.ground = FS.groundElev(s.lat, s.lon); }
-    s.agl = s.h - s.ground; s.maxAgl = Math.max(s.maxAgl, s.agl);
+    after(s, dt, sig);
     s.vs = s.onGround ? 0 : s.V * Math.sin(s.gam) / FT * 60;      // ft/min
     s.ias = s.V * Math.sqrt(sig) / KT;                            // knots
     if (!s.onGround && s.agl < 0) touchdown(s);
     if (!s.onGround && s.ap.on && (s.stall || s.ias > ac.vmo + 15)) disconnectAP(s, s.stall ? 'STALL' : 'OVERSPEED');
-    // breadcrumb trail for the map
-    s.trailT -= dt;
-    if (s.trailT <= 0) { s.trailT = 5; s.trail.push([s.lat, s.lon]); if (s.trail.length > 800) s.trail.shift(); }
   };
 
   function warn(s, w) { s.warn = w; s.warnT = 2; }
+  // wind blowing FROM wind.dir (degrees) at wind.spd (m/s) → velocity vector [east, north]
+  function windVec(s) { var d = s.wind.dir * D2R, v = s.wind.spd; return [-Math.sin(d) * v, -Math.cos(d) * v]; }
+  function move(s, de, dn) {
+    s.lat += dn / RE * R2D; s.lon += de / (RE * Math.cos(s.lat * D2R)) * R2D;
+    if (s.lon > 180) s.lon -= 360; if (s.lon < -180) s.lon += 360;
+  }
+  function after(s, dt) {
+    s.groundT = (s.groundT || 0) - dt;
+    if (s.groundT <= 0) { s.groundT = FS.terrainAt ? 0.25 : 1; s.ground = FS.groundElev(s.lat, s.lon); }
+    s.agl = s.h - s.ground; s.maxAgl = Math.max(s.maxAgl, s.agl);
+    s.trailT -= dt;
+    if (s.trailT <= 0) { s.trailT = 5; s.trail.push([s.lat, s.lon]); if (s.trail.length > 800) s.trail.shift(); }
+  }
+
+  // ------------------------------------------------------------------ helicopter
+  // Collective (the thrust lever) lifts; the stick tilts the rotor (nose down = fly forward, bank = slide sideways);
+  // Q/E pedals turn the nose. Let go of the stick and it levels itself (a simple stability system).
+  function stepHeli(s, dt) {
+    var ac = s.ac, W = ac.m * G, sig = rho(s.h) / 1.225, mt = ac.maxTilt * D2R;
+    if (s.ap.on) heliAutopilot(s, dt);
+    var cp = s.ap.on ? s.apP : s.stickP, cr = s.ap.on ? s.apR : s.stickR, yaw = s.ap.on ? (s.apY || 0) : s.steer;
+    var thTarget = cp * mt, phTarget = cr * mt;
+    if (s.onGround) { thTarget = Math.max(-0.05, Math.min(0.05, thTarget)); phTarget = 0; }
+    s.th += clamp(thTarget - s.th, -ac.qmax * D2R * dt, ac.qmax * D2R * dt);
+    s.ph += clamp(phTarget - s.ph, -ac.pmax * D2R * dt, ac.pmax * D2R * dt);
+    if (s.turb && !s.onGround) { s.th += (Math.random() - 0.5) * s.turb * 0.006; s.ph += (Math.random() - 0.5) * s.turb * 0.01; }
+    // lift assist (beginner friendly): tilting the rotor adds some lift so a gentle tilt doesn't sink you,
+    // plus "translational lift": rotors work better once you fly forward faster than ~20 kt
+    var tilt = Math.cos(s.th) * Math.cos(s.ph), vAir0 = Math.hypot(s.ve - windVec(s)[0], s.vn - windVec(s)[1]);
+    var assist = 1 + (1 / Math.max(0.6, tilt) - 1) + Math.min(0.03, Math.max(0, (vAir0 - 10) * 0.0015));
+    var T = s.thr * ac.liftRatio * W * Math.sqrt(sig) * assist, m = ac.m;
+    var aF = T / m * -Math.sin(s.th), aR = T / m * Math.sin(s.ph) * Math.cos(s.th), aU = T / m * Math.cos(s.th) * Math.cos(s.ph) - G;
+    var sp = Math.sin(s.psi), cps = Math.cos(s.psi), w = windVec(s);
+    var ae = aF * sp + aR * cps, an = aF * cps - aR * sp;
+    // drag acts on the movement through the air
+    var ax = s.ve - w[0], ay = s.vn - w[1], vh = Math.hypot(ax, ay);
+    ae -= ac.dragH / m * vh * ax; an -= ac.dragH / m * vh * ay; aU -= ac.dragV / m * Math.abs(s.vu) * s.vu;
+    // pedals turn the nose; in fast forward flight the turn also follows the bank
+    var fwd = s.ve * sp + s.vn * cps;
+    s.psi += (yaw * 45 * D2R + (fwd > 15 && !s.onGround ? G * Math.tan(s.ph) / fwd : 0)) * dt;
+    s.psi = ((s.psi % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    if (s.onGround) {
+      if (aU > 0.3) { s.onGround = false; s.h = s.ground + 0.2; s.vu = 0.5; s.events.push({ t: s.t, e: 'liftoff' }); }
+      else { s.ve *= Math.max(0, 1 - 4 * dt); s.vn *= Math.max(0, 1 - 4 * dt); s.vu = 0; s.h = s.ground; }
+    }
+    if (!s.onGround) { s.ve += ae * dt; s.vn += an * dt; s.vu += aU * dt; s.h += s.vu * dt; s.airTime += dt; }
+    move(s, s.ve * dt, s.vn * dt);
+    s.t += dt;
+    after(s, dt);
+    var hs = Math.hypot(s.ve, s.vn);
+    s.V = Math.hypot(hs, s.vu); s.gam = Math.atan2(s.vu, Math.max(0.1, hs));
+    s.vs = s.onGround ? 0 : s.vu / FT * 60;
+    s.ias = Math.hypot(ax, ay) * Math.sqrt(sig) / KT; s.alpha = 0; s.stall = false; s.gload = (T * Math.cos(s.th) * Math.cos(s.ph)) / W;
+    if (!s.onGround && s.agl < 0) heliTouchdown(s, hs);
+  }
+  function heliTouchdown(s, hs) {
+    var vs = s.vu / FT * 60, why = null;
+    s.h = s.ground; s.agl = 0;
+    if (vs < -800) why = 'Hit the ground too hard (' + Math.round(vs) + ' ft/min)';
+    else if (Math.abs(s.ph) > 15 * D2R || Math.abs(s.th) > 20 * D2R) why = 'The rotor hit the ground (too much tilt)';
+    else if (hs > 40 * KT) why = 'Touched down while moving too fast (' + Math.round(hs / KT) + ' kt)';
+    if (why) { s.crashed = true; s.crashWhy = why; s.V = 0; return; }
+    s.onGround = true; s.vu = 0; s.ph = 0;
+    if (s.maxAgl > 10 && s.airTime > 5) {
+      s.landed = true; s.landing = { vs: vs, rw: runwayUnder(s), ias: hs / KT, t: s.t, bank: 0 };
+      if (s.ap.on) disconnectAP(s, null);
+      s.events.push({ t: s.t, e: 'touchdown' });
+    }
+  }
+  // helicopter autopilot: holds the selected altitude with the collective, flies the selected heading/route at the selected speed
+  // (speed 0 = hover in place)
+  function heliAutopilot(s, dt) {
+    var ap = s.ap, ac = s.ac, tgtHdg = ap.hdg;
+    if (ap.lat === 'NAV' && s.route[ap.wp]) {
+      var wp = s.route[ap.wp], d = dist(s.lat, s.lon, wp.lat, wp.lon);
+      if (d < 0.6 * NM && ap.wp < s.route.length - 1) ap.wp++;
+      tgtHdg = bearing(s.lat, s.lon, s.route[ap.wp].lat, s.route[ap.wp].lon);
+    }
+    var tgtVs = clamp((ap.alt * FT - s.h) * 0.25, -ap.vs * FT / 60, ap.vs * FT / 60);
+    ap.thrI = clamp((ap.thrI || FS.HOVER(ac)) + (tgtVs - s.vu) * 0.02 * dt, 0.3, 1);
+    s.thr = clamp(ap.thrI + (tgtVs - s.vu) * 0.06, 0, 1);
+    var sp = Math.sin(s.psi), cps = Math.cos(s.psi), fwd = s.ve * sp + s.vn * cps, side = s.ve * cps - s.vn * sp;
+    var spdErr = ap.spd * KT - fwd;
+    s.apP = clamp(-spdErr * 0.05, -0.8, 0.5);                       // nose down to speed up
+    var hErr = wrap180(tgtHdg - s.psi * R2D);
+    if (ap.spd > 20) { s.apR = clamp(hErr * 0.04, -0.7, 0.7); s.apY = clamp(hErr * 0.03, -1, 1); }
+    else { s.apR = clamp(-side * 0.08, -0.5, 0.5); s.apY = clamp(hErr * 0.05, -1, 1); }   // hover: stop drifting, turn on the spot
+  }
 
   // ------------------------------------------------------------------ touchdown: landing or crash?
   function touchdown(s) {
@@ -240,7 +370,7 @@
     else if (vs < -1000) why = 'Touched down far too hard (' + Math.round(vs) + ' ft/min)';
     else if (bank > 12) why = 'A wing hit the ground (bank ' + Math.round(bank) + '°)';
     else if (pitch < -4) why = 'Nose-first touchdown';
-    else if (!rw && s.V > 50 * KT && s.maxAgl > 30) why = 'Landed off the runway';
+    else if (!rw && s.V > 50 * KT && s.maxAgl > 30) why = FS.nearbyAirports(s.lat, s.lon, 4).length ? 'Landed off the runway' : 'Flew into the ground';
     if (why) { s.crashed = true; s.crashWhy = why; s.V = 0; return; }
     s.onGround = true; s.gam = 0; s.ph = 0;
     if (s.maxAgl > 15 && s.airTime > 5) {
@@ -280,6 +410,7 @@
     else if (vs <= 500) { grade = 'B'; words = 'Good, a little firm.'; }
     else if (vs <= 700) { grade = 'C'; words = 'Firm landing. Flare a bit more.'; }
     else { grade = 'D'; words = 'Hard landing! Maintenance will check the aircraft.'; }
+    if (s.ac.heli) { grade = vs <= 100 ? 'A+' : vs <= 200 ? 'A' : vs <= 350 ? 'B' : vs <= 500 ? 'C' : 'D'; words = { 'A+': 'Feather-soft helicopter landing!', A: 'Very smooth.', B: 'Good landing.', C: 'A bit firm: lower the collective more slowly.', D: 'Hard landing!' }[grade]; }
     var out = { grade: grade, words: words, vs: Math.round(L.vs), ias: Math.round(L.ias), bank: L.bank.toFixed(1) };
     if (L.rw) {
       out.runway = L.rw.rw.apt.icao + ' runway ' + L.rw.rw.id; out.along = Math.round(L.rw.along); out.cross = L.rw.cross.toFixed(1);
@@ -299,6 +430,7 @@
   }
   FS.disconnectAP = disconnectAP;
   FS.engageAP = function (s) {
+    if (s.ac.heli) { if (s.onGround || s.agl < 10) return 'Lift off first: the helicopter autopilot works in the air.'; s.ap.on = true; s.apDisc = null; s.ap.thrI = s.thr; return null; }
     if (s.onGround || s.agl < 120) return 'Autopilot can be engaged above 400 ft after takeoff.';
     s.ap.on = true; s.apDisc = null;
     if (s.ap.lat === 'LOC' && !s.ap.loc) s.ap.lat = 'HDG';
@@ -365,6 +497,12 @@
 
   // ------------------------------------------------------------------ checklists (auto-ticked from the aircraft state)
   FS.checklists = function (s) {
+    if (s.ac.heli) {
+      var hv = Math.round(FS.HOVER(s.ac) * 100);
+      if (s.landed) return { phase: 'after', list: ['After landing', [['Collective down (−) to idle', s.thr < 0.2], ['Stick centred', Math.abs(s.stickP) + Math.abs(s.stickR) < 0.2]]] };
+      if (s.onGround) return { phase: 'before', list: ['Lift off', [['Raise the collective (+ or thrust lever) to about ' + hv + '%', s.thr > 0.55], ['Lift off gently, keep the stick centred', !s.onGround]]] };
+      return { phase: 'fly', list: ['Fly the helicopter', [['Hover: collective about ' + hv + '%', Math.abs(s.vu) < 1], ['Nose down (↑) to fly forward', s.ias > 20], ['Q / E pedals turn the nose', true], ['Autopilot (Z): holds altitude; SPD 0 = hover', s.ap.on], ['Land: slow down, sink under 500 ft/min', true]]] };
+    }
     var ac = s.ac, ias = s.ias, rwy = s.dest, distDest = rwy ? dist(s.lat, s.lon, rwy.lat, rwy.lon) / NM : 999;
     if (s.V > 10 * KT) s.rolled = true;
     var phase = s.landed ? 'after' : (s.onGround ? (!s.rolled ? 'before' : 'takeoff') : (distDest < 25 && s.agl < 3000 * FT ? 'approach' : (s.agl < 1500 * FT && s.airTime < 240 ? 'aftertakeoff' : 'cruise')));

@@ -4,7 +4,7 @@ WORKDIR /app
 COPY server/package.json server/package-lock.json ./server/
 RUN cd server && npm ci --omit=dev && npm cache clean --force
 RUN apk add --no-cache su-exec
-COPY server/server.js server/web3.js server/community.js ./server/
+COPY server/server.js server/web3.js server/community.js server/sky.js ./server/
 COPY web/js/core.js web/js/data.js web/js/terrain.js ./web/js/
 ENV PORT=8080
 EXPOSE 8080

@@ -77,13 +77,15 @@
     CAM = { e: camE, n: camN, h: camH };
     var rel = function (e, n, h) { return toCam(c, [e - camE, n - camN, h - camH]); };
     if (opts.globe) {      // realistic mode: the 3D globe draws sky and ground; we only add crisp runways, lights and the aircraft
-      cache.rwys.forEach(function (R) { drawRunway(g, c, R, rel, s, true); });
+      cache.rwys.forEach(function (R) { drawRunway(g, c, R, rel, s, true, opts.night); });
+      drawOthers(g, c, rel, s);
       if (chase) drawAircraft(g, c, s, rel, dn);
+      weatherFx(g, W, H, opts);
       return c;
     }
-    // sky
-    var sky = g.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#3E7FD0'); sky.addColorStop(0.55, '#8EC3EE'); sky.addColorStop(1, '#D7ECFA');
+    // sky (colours follow the time of day and the weather)
+    var sky = g.createLinearGradient(0, 0, 0, H), SK = skyColors(opts);
+    sky.addColorStop(0, SK[0]); sky.addColorStop(0.55, SK[1]); sky.addColorStop(1, SK[2]);
     g.fillStyle = sky; g.fillRect(0, 0, W, H);
     // sea (a huge square under the aircraft), then land, then runways
     var Bg = 2e6, sea = [[-Bg, -Bg], [Bg, -Bg], [Bg, Bg], [-Bg, Bg]].map(function (p) { return rel(camE + p[0], camN + p[1], ground); });
@@ -106,15 +108,62 @@
     }
     g.stroke();
     // runways with markings and approach lights
-    cache.rwys.forEach(function (R) { drawRunway(g, c, R, rel, s); });
+    cache.rwys.forEach(function (R) { drawRunway(g, c, R, rel, s, false, opts.night); });
+    drawOthers(g, c, rel, s);
     if (chase) drawAircraft(g, c, s, rel, dn);
+    if (opts.night) { g.fillStyle = 'rgba(5,10,30,' + (opts.night * 0.55) + ')'; g.fillRect(0, 0, W, H); cache.rwys.forEach(function (R) { drawRunwayLights(g, c, R, rel); }); }
+    weatherFx(g, W, H, opts);
     return c;
   };
+  // other pilots (multiplayer): a small aircraft symbol with the callsign and distance
+  function drawOthers(g, c, rel, s) {
+    if (!FS.Sky) return;
+    FS.Sky.list().forEach(function (o) {
+      var e = FS.geo.enu(cache.lat, cache.lon, o.lat, o.lon), q = rel(e[0], e[1], o.alt);
+      if (q[2] < 5) return;
+      var p = proj(c, q); if (p[0] < -50 || p[0] > c.W + 50 || p[1] < -50 || p[1] > c.H + 50) return;
+      var d = Math.hypot(q[0], q[1], q[2]), sz = Math.max(4, Math.min(26, 3000 / d));
+      g.save(); g.translate(p[0], p[1]);
+      g.fillStyle = '#FFFFFF'; g.strokeStyle = '#0B1A2A'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(-sz, 0); g.lineTo(sz, 0); g.moveTo(0, -sz * 0.3); g.lineTo(0, sz * 0.5); g.stroke();
+      g.beginPath(); g.arc(0, 0, Math.max(2, sz * 0.18), 0, 7); g.fill(); g.stroke();
+      var lab = o.name + ' · ' + (d / U.NM < 10 ? (d / U.NM).toFixed(1) : Math.round(d / U.NM)) + ' NM';
+      g.font = 'bold 12px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.75)';
+      g.strokeText(lab, 0, -sz - 8); g.fillStyle = '#7FE3FF'; g.fillText(lab, 0, -sz - 8);
+      g.restore();
+    });
+  }
+  // rain streaks, storm lightning, clouds in the simple view
+  function weatherFx(g, W, H, opts) {
+    var wx = opts.weather || 'clear', t = performance.now() / 1000;
+    if (wx === 'rain' || wx === 'storm') {
+      g.strokeStyle = 'rgba(200,215,235,0.45)'; g.lineWidth = 1.2; g.beginPath();
+      var n = wx === 'storm' ? 160 : 90;
+      for (var i = 0; i < n; i++) { var x = ((i * 97.13 + t * 180) % (W + 40)) - 20, y = ((i * 53.71 + t * 900 * (0.8 + (i % 5) * 0.08)) % (H + 40)) - 20; g.moveTo(x, y); g.lineTo(x - 5, y + 18); }
+      g.stroke();
+      g.fillStyle = 'rgba(40,50,65,0.18)'; g.fillRect(0, 0, W, H);
+    }
+    if (wx === 'storm' && (Math.sin(t * 0.7) > 0.995 || Math.sin(t * 1.3 + 2) > 0.997)) { g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(0, 0, W, H); }
+    if (wx === 'overcast' && !opts.globe) { g.fillStyle = 'rgba(120,130,140,0.25)'; g.fillRect(0, 0, W, H); }
+  }
+  // night: runway edge lights (white), threshold (green) and end (red)
+  function drawRunwayLights(g, c, R, rel) {
+    var a = R.a, b = R.b, h = R.elev + 0.5, dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = uy, ny = -ux, w = R.r.wid / 2;
+    var dot = function (al, cr, col) { var q = rel(a[0] + ux * al + nx * cr, a[1] + uy * al + ny * cr, h); if (q[2] <= NEAR || q[2] > 30000) return; var p = proj(c, q), sz = Math.max(1.2, Math.min(4, 900 / q[2])); g.fillStyle = col; g.fillRect(p[0] - sz / 2, p[1] - sz / 2, sz, sz); };
+    for (var d = 0; d <= L; d += 60) { dot(d, -w, '#FFF4C8'); dot(d, w, '#FFF4C8'); }
+    for (var k = -w; k <= w; k += 6) { dot(0, k, '#3CFF6E'); dot(L, k, '#3CFF6E'); }
+  }
+  function skyColors(opts) {
+    var tod = opts.tod || 'day', wx = opts.weather || 'clear';
+    var c = { dawn: ['#3B4E8C', '#E9A27A', '#FFD9A8'], day: ['#3E7FD0', '#8EC3EE', '#D7ECFA'], dusk: ['#2A2F6B', '#C8667A', '#F5A65B'], night: ['#020617', '#0B1638', '#1B2A55'] }[tod] || ['#3E7FD0', '#8EC3EE', '#D7ECFA'];
+    if (wx === 'overcast' || wx === 'rain' || wx === 'storm') c = tod === 'night' ? ['#05070D', '#10151F', '#1C2330'] : ['#5D6670', '#8C959E', '#B5BCC3'];
+    return c;
+  }
   function horizonY(c, W) {
     // a point far ahead on the horizon, straight in front
     var q = toCam(c, [c.f[0] * 1e7, c.f[1] * 1e7, 0]); if (q[2] <= 0) return null; return proj(c, q)[1];
   }
-  function drawRunway(g, c, R, rel, s, onPhoto) {
+  function drawRunway(g, c, R, rel, s, onPhoto, night) {
     var a = R.a, b = R.b, r = R.r, w = r.wid / 2, h = R.elev + 0.3;
     var dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = uy, ny = -ux;
     var P = function (al, cr) { return rel(a[0] + ux * al + nx * cr, a[1] + uy * al + ny * cr, h); };
@@ -157,6 +206,21 @@
     var o = [dn[0], dn[1], s.h + (s.onGround ? ac.len * 0.08 : 0)];
     var P = function (x, y, z) { return rel(o[0] + fw[0] * x + rt[0] * y + up[0] * z, o[1] + fw[1] * x + rt[1] * y + up[1] * z, o[2] + fw[2] * x + rt[2] * y + up[2] * z); };
     var body = ac.color, acc = ac.accent, fr = L * 0.06;
+    if (ac.heli) {      // cabin, tail boom, skids and a spinning rotor
+      var cb = L * 0.13;
+      [[[P(L * 0.25, -cb, cb), P(L * 0.25, cb, cb), P(-L * 0.12, cb * 0.8, cb * 1.2), P(-L * 0.12, -cb * 0.8, cb * 1.2)], body],
+       [[P(L * 0.3, -cb * 0.7, 0), P(L * 0.25, -cb, cb), P(L * 0.25, cb, cb), P(L * 0.3, cb * 0.7, 0)], '#9FC6E0'],
+       [[P(L * 0.25, -cb, cb * 0.1), P(L * 0.25, cb, cb * 0.1), P(-L * 0.12, cb * 0.8, 0), P(-L * 0.12, -cb * 0.8, 0)], body],
+       [[P(-L * 0.12, -cb * 0.25, cb * 0.8), P(-L * 0.6, -cb * 0.1, cb * 0.9), P(-L * 0.6, cb * 0.1, cb * 0.9), P(-L * 0.12, cb * 0.25, cb * 0.8)], body],
+       [[P(-L * 0.55, 0, cb * 0.9), P(-L * 0.62, 0, cb * 2.2), P(-L * 0.66, 0, cb * 2.2), P(-L * 0.62, 0, cb * 0.9)], acc]
+      ].forEach(function (p) { fillPoly(g, polyScreen(c, p[0]), p[1]); });
+      g.strokeStyle = '#222'; g.lineWidth = 2;
+      [-1, 1].forEach(function (sd) { var l = lineScreen(c, P(L * 0.25, sd * cb, -cb * 0.3), P(-L * 0.15, sd * cb, -cb * 0.3)); if (l) { g.beginPath(); g.moveTo(l[0][0], l[0][1]); g.lineTo(l[1][0], l[1][1]); g.stroke(); } });
+      var ang = (performance.now() / 1000) * (8 + s.thr * 30), R = L * 0.5;
+      g.strokeStyle = 'rgba(30,30,30,0.55)'; g.lineWidth = 3;
+      for (var k = 0; k < 4; k++) { var a2 = ang + k * Math.PI / 2, l2 = lineScreen(c, P(0, 0, cb * 1.4), P(Math.cos(a2) * R, Math.sin(a2) * R, cb * 1.4)); if (l2) { g.beginPath(); g.moveTo(l2[0][0], l2[0][1]); g.lineTo(l2[1][0], l2[1][1]); g.stroke(); } }
+      return;
+    }
     var parts = [
       [[P(-L * 0.05, -S / 2, 0), P(L * 0.12, -S * 0.08, 0), P(L * 0.12, S * 0.08, 0), P(-L * 0.05, S / 2, 0), P(-L * 0.12, S / 2, 0), P(-L * 0.12, -S / 2, 0)], '#C9CED6'],                 // wings
       [[P(-L * 0.42, -S * 0.18, fr * 0.6), P(-L * 0.36, 0, fr * 0.6), P(-L * 0.42, S * 0.18, fr * 0.6), P(-L * 0.5, S * 0.18, fr * 0.6), P(-L * 0.5, -S * 0.18, fr * 0.6)], '#C9CED6'],  // tailplane

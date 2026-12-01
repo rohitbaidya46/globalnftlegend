@@ -27,6 +27,7 @@ for (const f of ['core.js', 'data.js', 'terrain.js']) vm.runInContext(fs.readFil
 const RR = ctx.RR, STAGES = ctx.RR_STAGES, VEHICLES = ctx.RR_VEHICLES, OUTFITS = ctx.RR_OUTFITS;
 const web3 = require('./web3').create({ STAGES, VEHICLES, OUTFITS });
 const community = require('./community').create();
+const sky = require('./sky').create();      // Sky Legend Flight: pilots + chat
 const RANK_REWARD = [300, 200, 120, 80], DNF_REWARD = 40;
 const stageIds = STAGES.map(s => s.id), vehicleIds = VEHICLES.map(v => v.id), outfitIds = OUTFITS.map(o => o.id);
 
@@ -216,6 +217,7 @@ function tick(room) {
 
 // ---- messages ----
 function onMessage(p, m) {
+  if (m.t.startsWith('sky_')) { sky.handle(p, m); return; }
   switch (m.t) {
     case 'quick': case 'create': case 'join': {
       p.name = clean(m.name, 14) || 'Racer';
@@ -278,6 +280,7 @@ function onMessage(p, m) {
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
 const server = http.createServer((req, res) => {
   if (req.url === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok ' + rooms.size); }
+  if (req.url === '/api/sky') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify({ pilots: sky.count() })); }
   if (req.url.startsWith('/api/')) {
     return Promise.resolve(community.handle(req, res, req.url)).then(handled => {
       if (handled !== null && handled !== undefined) return;
@@ -304,7 +307,7 @@ wss.on('connection', ws => {
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('message', data => { let m; try { m = JSON.parse(data); } catch (e) { return; } if (m && typeof m.t === 'string') onMessage(p, m); });
-  ws.on('close', () => leave(p));
+  ws.on('close', () => { leave(p); sky.leave(p); });
   send(p, { t: 'welcome', id: p.id });
 });
 setInterval(() => wss.clients.forEach(ws => { if (!ws.isAlive) return ws.terminate(); ws.isAlive = false; ws.ping(); }), 30000);

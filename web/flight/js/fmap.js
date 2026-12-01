@@ -176,6 +176,13 @@
       s.trail.forEach(function (p, i) { var q = self.toScreen(mx(p[1]), my(p[0])); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); });
       var q2 = self.toScreen(mx(s.lon), my(s.lat)); g.lineTo(q2[0], q2[1]); g.stroke(); g.setLineDash([]);
     }
+    // other pilots (multiplayer)
+    if (FS.Sky) FS.Sky.list().forEach(function (o) {
+      var q = self.toScreen(mx(o.lon), my(o.lat)); if (q[0] < -20 || q[0] > W + 20 || q[1] < -20 || q[1] > H + 20) return;
+      g.save(); g.translate(q[0], q[1]); g.rotate(o.hdg * D2R); g.fillStyle = '#FFFFFF'; g.strokeStyle = '#0B1A2A'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(0, -9); g.lineTo(8, 4); g.lineTo(0, 1); g.lineTo(-8, 4); g.closePath(); g.fill(); g.stroke(); g.restore();
+      g.font = 'bold 11px system-ui'; if (free(q[0] + 9, q[1] - 7, g.measureText(o.name).width + 4, 14)) halo(g, o.name, q[0] + 10, q[1], '#0A7EA4');
+    });
     // airports: big ones always, medium when zoomed in; runways when close enough
     var vis = [];
     FS.airports.forEach(function (a) {

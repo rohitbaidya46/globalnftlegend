@@ -11,7 +11,7 @@ GREEN=$'\e[32m'; YELLOW=$'\e[33m'; RED=$'\e[31m'; BOLD=$'\e[1m'; RESET=$'\e[0m'
 CONF=web/flight/config.js
 cur() { [ -f "$CONF" ] && grep -oE "$1: '[^']*'" "$CONF" | sed -E "s/.*: '([^']*)'/\1/" || true; }
 echo "${BOLD}Sky Legend Flight: map keys${RESET}"
-echo "Paste your Google Maps API key (starts with AIza). Press Enter to keep the current one, or type NONE to remove it."
+echo "Optional: Google Maps API key (starts with AIza) for the Google satellite map. Enter to skip/keep, NONE to remove."
 read -r -p "Google Maps API key: " GKEY </dev/tty || true
 [ -z "$GKEY" ] && GKEY="$(cur googleMapsKey)"
 [ "$GKEY" = NONE ] && GKEY=""
@@ -26,11 +26,20 @@ read -r -p "ArcGIS key: " EKEY </dev/tty || true
 if [ -n "$EKEY" ] && ! [[ "$EKEY" =~ ^[A-Za-z0-9._-]{20,400}$ ]]; then
   echo "${RED}✘ That ArcGIS key has unexpected characters. Nothing was changed.${RESET}"; exit 1
 fi
+echo
+echo "Optional: free Cesium ion token for real mountains, 3D buildings and sharp aerial photos (Enter to skip, NONE to remove)."
+read -r -p "Cesium ion token: " CKEY </dev/tty || true
+[ -z "$CKEY" ] && CKEY="$(cur cesiumIonToken)"
+[ "$CKEY" = NONE ] && CKEY=""
+if [ -n "$CKEY" ] && ! [[ "$CKEY" =~ ^[A-Za-z0-9._-]{40,2000}$ ]]; then
+  echo "${RED}✘ That Cesium ion token has unexpected characters. Nothing was changed.${RESET}"; exit 1
+fi
 cat > "$CONF" <<CFG
 // Sky Legend Flight settings (written by deploy/flight-maps-setup.sh on $(date -u +%Y-%m-%d)).
-window.FLIGHT_CONFIG = { googleMapsKey: '$GKEY', esriKey: '$EKEY' };
+window.FLIGHT_CONFIG = { googleMapsKey: '$GKEY', esriKey: '$EKEY', cesiumIonToken: '$CKEY' };
 CFG
 chmod 644 "$CONF"
 echo
 echo "${GREEN}✔ Saved.${RESET} Open https://globalnftlegend.net/flight/ and reload the page (Ctrl+F5)."
+[ -n "$CKEY" ] && echo "  ${YELLOW}Cesium:${RESET} in cesium.com/ion → Access Tokens, limit the token to https://globalnftlegend.net (Allowed URLs)."
 [ -n "$GKEY" ] && echo "  ${YELLOW}Important:${RESET} in Google Cloud, restrict this key to websites: https://globalnftlegend.net/* and to the Maps JavaScript API only."

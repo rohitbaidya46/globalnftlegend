@@ -1052,6 +1052,10 @@
         '<div class="tip"><div class="ti">🗼</div><div style="flex:1"><b>SkyControl Academy <small class="soon" style="background:var(--green);color:#fff">' + esc(T('new_tag')) + '</small></b>' +
         '<span>' + esc(T('game_atc')) + '</span></div>' +
         '<a class="btn green mini" style="align-self:center;font-size:1.6rem;padding:.6rem 1.4rem" href="https://atc.globalnftlegend.net/"' + (RR.isApp ? '' : ' target="_blank" rel="noopener"') + '>▶ ' + esc(T('play')) + '</a></div>' +
+        // early demo: Indian Fire (battle royale shooter, in development)
+        '<div class="tip"><div class="ti">🎯</div><div style="flex:1"><b>Indian Fire <small class="soon" style="background:var(--orange);color:#fff">' + esc(T('demo_tag')) + '</small></b>' +
+        '<span>' + esc(T('game_battle')) + '</span></div>' +
+        '<a class="btn green mini" style="align-self:center;font-size:1.6rem;padding:.6rem 1.4rem" href="/indian-fire/"' + (RR.isApp ? '' : ' target="_blank" rel="noopener"') + '>▶ ' + esc(T('play')) + '</a></div>' +
         game('🪂', 'Sky Ridge Gliders', 'game_gliders') + game('🏎️', 'NLT Kart Clash', 'game_kart') + game('🗡️', 'Legend Quest', 'game_quest') +
         '</div>' +
         '<div class="row"><a class="btn blue" href="/about.html" target="_blank" rel="noopener">ℹ ' + esc(T('about_game')) + '</a>' +

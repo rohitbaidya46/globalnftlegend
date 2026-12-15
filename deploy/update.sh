@@ -14,4 +14,5 @@ fi
 sed -i 's/\r$//' deploy/*.sh 2>/dev/null || true
 NONINTERACTIVE=1 SKIP_PULL=1 INSTALL_DIR="$(pwd)" bash deploy/install.sh
 docker image prune -f >/dev/null 2>&1 || true
+bash deploy/indexnow.sh || true   # ask search engines to recrawl changed pages
 echo "✔ Updated $OLD → $(git rev-parse --short HEAD 2>/dev/null || echo copied)"

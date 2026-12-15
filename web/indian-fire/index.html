@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indian Fire (early demo) · Free Battle Royale Game | Global NFT Legend</title>
+<meta name="description" content="Try the early demo of Indian Fire, the battle royale shooter from Global NFT Legend: run, sprint, crouch, go prone, jump and aim over the shoulder, free in your browser on phone or PC.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://globalnftlegend.net/indian-fire/">
+<meta name="theme-color" content="#0f2621">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Global NFT Legend">
+<meta property="og:url" content="https://globalnftlegend.net/indian-fire/">
+<meta property="og:title" content="Indian Fire · Early battle royale demo">
+<meta property="og:description" content="Test the movement, aiming and touch controls of our upcoming battle royale. Free in your browser.">
+<meta property="og:image" content="https://globalnftlegend.net/og-image.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0f2621;--band:#16342d;--ink:#eef3ea;--mute:#a9bdb3;--sand:#e9d8b4;--acc:#ff6a3d;--line:#2a4d44}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Chakra Petch",Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(28px,4vw,44px);font-weight:700}
+h2{font-size:24px;font-weight:600;margin-bottom:14px}
+header,section,footer{padding:20px max(16px,calc((100% - 1240px)/2))}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding-bottom:14px}
+header p{margin:6px 0 0;color:var(--mute);max-width:62ch}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,select{font:inherit;font-size:15px;color:var(--ink);background:var(--band);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a0d07;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible,#game:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
+label{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--mute)}
+input[type=range]{accent-color:var(--acc);width:110px}
+.stage{padding-top:0;padding-bottom:0}
+#game{position:relative;width:100%;aspect-ratio:16/9;max-height:80vh;background:#9cc;border-radius:14px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;border:1px solid var(--line)}
+@media(max-width:700px) and (orientation:portrait){#game{aspect-ratio:auto;height:72vh}}
+#game canvas{display:block;width:100%;height:100%}
+#game:fullscreen{max-height:none;aspect-ratio:auto;width:100vw;height:100vh;border-radius:0;border:0}
+.back{color:var(--sand);text-decoration:none;font-weight:600;font-size:15px}
+.back:hover{text-decoration:underline}
+.tag{display:inline-block;vertical-align:middle;margin-left:10px;font:600 13px Inter,sans-serif;background:var(--acc);color:#1a0d07;border-radius:99px;padding:2px 10px}
+.hud{position:absolute;inset:0;pointer-events:none;font-size:13px}
+.stats{position:absolute;left:12px;top:12px;background:rgba(10,30,26,.72);border-radius:10px;padding:8px 12px;min-width:170px}
+.stats b{font-family:"Chakra Petch",sans-serif;font-size:22px;font-weight:600;display:block;line-height:1.1}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{padding:1px 8px;border-radius:99px;background:rgba(255,255,255,.12);color:var(--mute)}
+.chip.on{background:var(--acc);color:#1a0d07;font-weight:600}
+.log{position:absolute;left:12px;bottom:12px;max-width:45%;color:#fff;text-shadow:0 1px 2px #000}
+.log div{transition:opacity .4s}
+.cross{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px}
+.cross::before,.cross::after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}
+.cross::before{left:10px;top:0;width:2px;height:22px}.cross::after{top:10px;left:0;height:2px;width:22px}
+.cross.aim{transform:scale(.6)}
+.hint{position:absolute;inset:0;display:grid;place-items:center;background:rgba(10,30,26,.55);pointer-events:auto;cursor:pointer;text-align:center;padding:16px}
+.hint[hidden]{display:none}
+.hint div{background:var(--band);border:1px solid var(--line);border-radius:14px;padding:18px 22px;max-width:460px}
+.hint strong{font-family:"Chakra Petch",sans-serif;font-size:24px;display:block;margin-bottom:6px;color:var(--sand)}
+.hint p{margin:4px 0;color:var(--mute);font-size:14px}
+.touch{position:absolute;inset:0;pointer-events:none}
+.touch[hidden]{display:none}
+.zone{position:absolute;pointer-events:auto}
+#joyZone{left:0;bottom:0;width:40%;height:75%}
+#lookZone{right:0;top:0;width:60%;height:100%}
+#base{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.4);opacity:.5;pointer-events:none}
+#base.on{opacity:1}
+#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.75)}
+.tb{position:absolute;pointer-events:auto;border-radius:50%;display:grid;place-items:center;font:600 13px "Chakra Petch",sans-serif;color:#fff;background:rgba(10,30,26,.55);border:2px solid rgba(255,255,255,.45);min-height:0;padding:0}
+.tb.down{background:rgba(255,106,61,.8);border-color:var(--acc)}
+.tb.lit{border-color:var(--acc);color:var(--acc)}
+#bFire{right:6%;bottom:12%;width:84px;height:84px;font-size:15px}
+#bAim{right:calc(6% + 96px);bottom:calc(12% + 50px);width:60px;height:60px}
+#bJump{right:3%;bottom:calc(12% + 100px);width:60px;height:60px}
+#bCrouch{right:calc(6% + 96px);bottom:3%;width:66px;height:66px;font-size:12px}
+#bProne{right:calc(6% + 170px);bottom:3%;width:66px;height:66px;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px 32px}
+.try{list-style:none;margin:0;padding:0}
+.try li{display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.try li span:first-child{flex:none;width:92px;color:var(--acc);font-weight:600;font-size:14px}
+.map div{display:flex;flex-wrap:wrap;gap:4px 12px;padding:9px 0;border-top:1px solid var(--line)}
+.map code{color:var(--sand);font-size:14px}
+.map span{color:var(--mute);font-size:15px}
+footer{color:var(--mute);font-size:14px;padding-bottom:32px}
+.note{color:var(--mute);font-size:14px;margin:10px 0 0}
+@media(prefers-reduced-motion:reduce){.log div{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <a class="back" href="/">◀ Global NFT Legend</a>
+    <h1>Indian Fire <span class="tag">EARLY DEMO</span></h1>
+    <p>Our battle royale shooter is in development. Try the movement, aiming and touch controls now, with ten wandering bots.</p>
+  </div>
+  <div class="tools">
+    <button id="tTouch" aria-pressed="false">Touch controls</button>
+    <label>Stick <select id="sMode"><option>Floating</option><option>Fixed</option><option>Dynamic</option></select></label>
+    <label>Sensitivity <input id="sSens" type="range" min="0.3" max="3" step="0.1" value="1"></label>
+    <button id="bReset">Respawn</button>
+    <button id="bFull">Fullscreen</button>
+  </div>
+</header>
+
+<section class="stage">
+  <div id="game" tabindex="0" aria-label="Game view">
+    <div class="hud">
+      <div class="stats"><span>Speed</span><b id="hSpeed">0.0 m/s</b>
+        <div class="chips"><span class="chip" id="cStance">Stand</span><span class="chip" id="cGround">Grounded</span><span class="chip" id="cSprint">Sprint</span><span class="chip" id="cAim">Aim</span></div>
+      </div>
+      <div class="cross" id="cross"></div>
+      <div class="log" id="log"></div>
+    </div>
+    <div class="touch" id="touch" hidden>
+      <div class="zone" id="lookZone"></div>
+      <div class="zone" id="joyZone"></div>
+      <div id="base"><div id="knob"></div></div>
+      <button class="tb" id="bFire">FIRE</button>
+      <button class="tb" id="bAim">AIM</button>
+      <button class="tb" id="bJump">JUMP</button>
+      <button class="tb" id="bCrouch">CROUCH</button>
+      <button class="tb" id="bProne">PRONE</button>
+    </div>
+    <div class="hint" id="hint"><div>
+      <strong>Click to play</strong>
+      <p>WASD move · mouse look · Shift sprint · Space jump</p>
+      <p>C crouch · Z prone · hold right mouse to aim · left mouse fire · Esc frees the mouse</p>
+      <p>On a phone, turn it sideways and tap Fullscreen: touch controls switch on by themselves.</p>
+    </div></div>
+  </div>
+  <p class="note">Early demo: shooting shows where your shots land, but there is no damage, loot or match yet.</p>
+</section>
+
+<section>
+  <div class="grid">
+    <div>
+      <h2>What to try</h2>
+      <ul class="try">
+        <li><span>Auto-sprint</span><span>Push the stick fully forward (or hold W): sprint kicks in. Sideways or backward never sprints.</span></li>
+        <li><span>Low roof</span><span>Crouch under the shelter on the right, then try to stand: it refuses until you are clear.</span></li>
+        <li><span>Stairs</span><span>Walk up the stairs on the left; 30 cm steps climb on their own, the 60 cm block needs a jump.</span></li>
+        <li><span>Ledge grace</span><span>Run off the top platform and press jump just after: the coyote time still lets you jump.</span></li>
+        <li><span>Aim</span><span>Zoom, slower walk, lower look speed, and the body turns to face the crosshair.</span></li>
+        <li><span>Camera</span><span>Back into the wall: the camera slides in instead of clipping, then eases back out.</span></li>
+        <li><span>Two thumbs</span><span>Move and look at once; drag on Fire to aim while shooting.</span></li>
+      </ul>
+    </div>
+    <div class="map">
+      <h2>Coming next</h2>
+      <div><code>Weapons</code><span>rifles, SMGs, shotguns, snipers, recoil and headshots</span></div>
+      <div><code>Loot</code><span>armour, healing, backpacks and airdrops</span></div>
+      <div><code>Safe zone</code><span>a shrinking circle that pushes every fight closer</span></div>
+      <div><code>Plane drop</code><span>jump, freefall and parachute onto the map</span></div>
+      <div><code>Online</code><span>solo, duo and squad matches with real players</span></div>
+      <p class="note">Everything here is original Global NFT Legend work, still in development.</p>
+</div>
+  </div>
+</section>
+<footer><a class="back" href="/">◀ Play Ridge Rush</a> · <a class="back" href="/flight/">Sky Legend Flight</a> · © Global NFT Legend. Placeholder art. 3D by three.js (MIT licence).</footer>
+
+<script src="three.min.js?v=1"></script>
+<script>
+{
+// ---------------- Tuning (same values as the ScriptableObject defaults) ----------------
+const C={run:5,sprint:6.8,crouch:2.2,prone:0.9,aimMul:0.6,autoSprint:0.95,minFwd:0.5,acc:35,dec:45,air:0.3,jumpH:1.1,g:-22,term:-55,stick:-2,coyote:0.12,buffer:0.15,r:0.35,H:[1.8,1.2,0.8],stanceSpd:6,step:0.35,turn:720};
+const CAM={dist:3.2,sh:0.55,below:0.25,fov:60,aDist:1.4,aSh:0.6,aFov:45,blend:0.12,recover:6,rad:0.2,min:0.3};
+const LOOK={touchDegPerH:180,mouseDegPerPx:0.08,aimMul:0.6,minP:-70,maxP:75};
+const J=1,CR=2,PR=4,SP=8,AIM=16,FIRE=32;
+const STANCE=['Stand','Crouch','Prone'];
+const D2R=Math.PI/180;
+
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const mt=(a,b,d)=>Math.abs(b-a)<=d?b:a+Math.sign(b-a)*d;
+const normA=a=>{a%=360;if(a>180)a-=360;else if(a<=-180)a+=360;return a};
+const mtAngle=(a,b,d)=>{const delta=normA(b-a);return Math.abs(delta)<=d?b:a+Math.sign(delta)*d};
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+// ---------------- World (Unity coordinates: +z forward, rendered with z flipped) ----------------
+const boxes=[];
+const B=(x0,x1,z0,z1,y0,y1,col)=>boxes.push({x0,x1,z0,z1,y0,y1,col});
+B(-200,200,-200,200,-1,0,null);                     // ground
+B(-6,6,13,14,0,3,'#c9b48a');                         // long wall ahead
+B(2,3.4,5,6.4,0,1.4,'#e07a4f');B(-3.5,-2,7,8.5,0,1.5,'#3f8f7e');B(4,5.2,9,10.2,0,1.2,'#e07a4f');
+B(-1,0.2,-6,-4.8,0,1.2,'#3f8f7e');B(12,13.5,-4,-2.5,0,2,'#e07a4f');B(-14,-12,-8,-6,0,1.6,'#3f8f7e');
+// shelter: 1.3 m roof on posts (crouch under, cannot stand)
+const sx0=6,sx1=10,sz0=1,sz1=5;
+B(sx0,sx1,sz0,sz1,1.3,1.5,'#d9c59c');
+for(const[x,z] of [[sx0,sz0],[sx1-0.3,sz0],[sx0,sz1-0.3],[sx1-0.3,sz1-0.3]])B(x,x+0.3,z,z+0.3,0,1.3,'#8a6f4a');
+// stairs: six 30 cm steps up to a 1.8 m platform
+for(let i=0;i<6;i++)B(-9,-6,2+i*0.5,2+(i+1)*0.5,0,0.3*(i+1),i%2?'#bfa77a':'#cdb68b');
+B(-9,-6,5,9,0,1.8,'#a88f62');
+B(-5,-4,-2,-1,0,0.6,'#3f8f7e');                      // 60 cm: too tall to step, needs a jump
+
+// ---------------- Motor (port of PlayerMotor.Simulate) ----------------
+function overlapXZ(p,b,s){return p.x+s>b.x0&&p.x-s<b.x1&&p.z+s>b.z0&&p.z-s<b.z1}
+function headroom(m,y,h){const s=C.r*0.95;for(const b of boxes){if(!overlapXZ(m.p,b,s))continue;if(b.y0<y+h&&b.y1>y+C.step*0.5)return false}return true}
+function floorAt(m,prevY){let f=-Infinity;for(const b of boxes){if(overlapXZ(m.p,b,C.r)&&b.y1<=prevY+0.001&&b.y1>f)f=b.y1}return f}
+
+function newMotor(x,z,yaw){return{p:new THREE.Vector3(x,0,z),hv:new THREE.Vector3(),vy:0,stance:0,h:C.H[0],grounded:true,coyote:0,buf:0,prev:0,yaw,aiming:false,sprinting:false,firing:false,vel:new THREE.Vector3(),ev:null}}
+
+function setStance(m,t){
+  if(t===m.stance)return;
+  if(t!==0&&!m.grounded)return;
+  if(C.H[t]>m.h&&!headroom(m,m.p.y,C.H[t])){m.ev&&m.ev('No room to stand');return}
+  m.stance=t;m.ev&&m.ev('Stance: '+STANCE[t]);
+}
+
+function axisMove(m,ax,d){
+  if(!d)return false;
+  m.p[ax]+=d;let blocked=false;
+  for(const b of boxes){
+    if(!overlapXZ(m.p,b,C.r))continue;
+    const feet=m.p.y,head=feet+m.h;
+    if(b.y1<=feet+0.001||b.y0>=head)continue;
+    if(m.grounded&&b.y1-feet<=C.step&&headroom(m,b.y1,m.h)){m.p.y=b.y1;continue}  // step up
+    const lo=ax==='x'?b.x0:b.z0,hi=ax==='x'?b.x1:b.z1;
+    m.p[ax]=d>0?lo-C.r-1e-4:hi+C.r+1e-4;blocked=true;
+  }
+  return blocked;
+}
+
+function simulate(m,f,dt){
+  const pressed=f.b&~m.prev;m.prev=f.b;
+  if(pressed&CR)setStance(m,m.stance===1?0:1);
+  else if(pressed&PR)setStance(m,m.stance===2?0:2);
+  else if((pressed&J)&&m.stance!==0)setStance(m,0);
+
+  const target=C.H[m.stance];
+  if(m.h!==target){const n=mt(m.h,target,C.stanceSpd*dt);if(n<m.h||headroom(m,m.p.y,n))m.h=n}
+
+  const g0=m.grounded;
+  m.coyote=g0?C.coyote:m.coyote-dt;m.buf-=dt;
+  if((pressed&J)&&m.stance===0)m.buf=C.buffer;
+  m.aiming=!!(f.b&AIM);m.firing=!!(f.b&FIRE);
+
+  let mx=f.mx,my=f.my;const len=Math.hypot(mx,my);if(len>1){mx/=len;my/=len}
+  const wants=(f.b&SP)||my>=C.autoSprint;
+  m.sprinting=!!wants&&my>=C.minFwd&&m.stance===0&&!m.aiming&&!m.firing;
+  let speed=m.sprinting?C.sprint:[C.run,C.crouch,C.prone][m.stance];
+  if(m.aiming)speed*=C.aimMul;
+  const amt=m.sprinting?1:Math.min(1,len);
+  const y=f.yaw*D2R,cs=Math.cos(y),sn=Math.sin(y);
+  let dx=mx*cs+my*sn,dz=-mx*sn+my*cs;const dl=Math.hypot(dx,dz);if(dl>1e-4){dx/=dl;dz/=dl}
+  const tx=dx*speed*amt,tz=dz*speed*amt;
+  const ctl=g0?1:C.air;
+  const up=(tx*tx+tz*tz)>1e-4&&(m.hv.x*tx+m.hv.z*tz)>=0&&(tx*tx+tz*tz)>=(m.hv.x*m.hv.x+m.hv.z*m.hv.z);
+  const rate=(up?C.acc:C.dec)*ctl*dt;
+  const ex=tx-m.hv.x,ez=tz-m.hv.z,el=Math.hypot(ex,ez);
+  if(el<=rate){m.hv.x=tx;m.hv.z=tz}else{m.hv.x+=ex/el*rate;m.hv.z+=ez/el*rate}
+
+  let jumped=false;
+  if(m.buf>0&&m.coyote>0&&m.stance===0){m.vy=Math.sqrt(2*C.jumpH*-C.g);m.buf=0;m.coyote=0;jumped=true;m.ev&&m.ev('Jump')}
+  else if(g0&&m.vy<=0)m.vy=C.stick;
+  else m.vy=Math.max(m.vy+C.g*dt,C.term);
+
+  const vyBefore=m.vy,sx=m.p.x,sy=m.p.y,sz=m.p.z;
+  const bx=axisMove(m,'x',m.hv.x*dt),bz=axisMove(m,'z',m.hv.z*dt);
+  // vertical
+  const prevY=m.p.y,dy=m.vy*dt;m.p.y+=dy;
+  if(dy<=0){
+    const fl=floorAt(m,prevY);
+    if(m.p.y<=fl){m.p.y=fl;m.grounded=true}else m.grounded=false;
+  }else{
+    m.grounded=false;
+    for(const b of boxes){if(overlapXZ(m.p,b,C.r*0.95)&&b.y0>=prevY+m.h-0.001&&m.p.y+m.h>b.y0){m.p.y=b.y0-m.h;m.vy=0}}
+  }
+  m.vel.set((m.p.x-sx)/dt,(m.p.y-sy)/dt,(m.p.z-sz)/dt);
+  if(bx||bz){const ah=Math.hypot(m.vel.x,m.vel.z),hh=Math.hypot(m.hv.x,m.hv.z);if(ah<hh){m.hv.x=m.vel.x;m.hv.z=m.vel.z}}
+  if(!g0&&m.grounded&&vyBefore<0&&!jumped&&-vyBefore>4)m.ev&&m.ev('Landed at '+(-vyBefore).toFixed(1)+' m/s');
+
+  let ty=null;
+  if(m.aiming||m.firing)ty=f.yaw;
+  else if(m.hv.x*m.hv.x+m.hv.z*m.hv.z>=0.04)ty=Math.atan2(m.hv.x,m.hv.z)/D2R;
+  if(ty!==null)m.yaw=normA(mtAngle(m.yaw,ty,C.turn*dt));
+}
+
+function respawn(m,x,z,yaw){m.p.set(x,0,z);m.p.y=Math.max(0,floorAt(m,100));m.hv.set(0,0,0);m.vy=0;m.yaw=yaw}
+
+// ---------------- Rendering ----------------
+const game=document.getElementById('game');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+game.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color('#f2b98a');
+scene.fog=new THREE.Fog('#f2b98a',35,120);
+const cam=new THREE.PerspectiveCamera(60,16/9,0.05,300);
+scene.add(new THREE.HemisphereLight('#ffe2c4','#4b5d4a',0.7));
+const sun=new THREE.DirectionalLight('#fff1dc',0.95);
+sun.position.set(-20,30,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-30,right:30,top:30,bottom:-30,near:1,far:90});
+scene.add(sun,sun.target);
+const T=(x,y,z)=>new THREE.Vector3(x,y,-z); // Unity -> three
+
+// sky gradient dome
+{const c=document.createElement('canvas');c.width=2;c.height=256;const g=c.getContext('2d');const gr=g.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#4f8fa6');gr.addColorStop(0.55,'#f2b98a');gr.addColorStop(1,'#f6d2a8');g.fillStyle=gr;g.fillRect(0,0,2,256);
+ const t=new THREE.CanvasTexture(c);const sky=new THREE.Mesh(new THREE.SphereGeometry(150,24,16),new THREE.MeshBasicMaterial({map:t,side:THREE.BackSide,fog:false}));scene.add(sky)}
+
+// ground texture
+{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#b99d6c';g.fillRect(0,0,256,256);
+ for(let i=0;i<900;i++){g.fillStyle=`rgba(${120+Math.random()*60|0},${100+Math.random()*40|0},70,0.12)`;g.fillRect(Math.random()*256,Math.random()*256,3,3)}
+ g.strokeStyle='rgba(80,60,30,.35)';g.lineWidth=2;g.strokeRect(0,0,256,256);
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(100,100);t.anisotropy=4;
+ const gnd=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshLambertMaterial({map:t}));gnd.rotation.x=-Math.PI/2;gnd.receiveShadow=true;scene.add(gnd)}
+
+for(const b of boxes){if(!b.col)continue;
+  const w=b.x1-b.x0,h=b.y1-b.y0,d=b.z1-b.z0;
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:b.col}));
+  mesh.position.copy(T((b.x0+b.x1)/2,(b.y0+b.y1)/2,(b.z0+b.z1)/2));mesh.castShadow=mesh.receiveShadow=true;scene.add(mesh);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry),new THREE.LineBasicMaterial({color:'#2b2418',transparent:true,opacity:.25}));e.position.copy(mesh.position);scene.add(e)}
+
+function makeBody(col,acc){
+  const g=new THREE.Group(),mat=new THREE.MeshLambertMaterial({color:col}),am=new THREE.MeshLambertMaterial({color:acc});
+  const cyl=new THREE.Mesh(new THREE.CylinderGeometry(C.r,C.r,1,16),mat);
+  const top=new THREE.Mesh(new THREE.SphereGeometry(C.r,16,10),mat),bot=new THREE.Mesh(new THREE.SphereGeometry(C.r,16,10),mat);
+  const visor=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.14,0.12),new THREE.MeshLambertMaterial({color:'#1b2a2a'}));
+  const pack=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.45,0.2),am);
+  for(const o of[cyl,top,bot,visor,pack]){o.castShadow=true;g.add(o)}
+  g.userData={cyl,top,bot,visor,pack,mat};scene.add(g);return g;
+}
+function poseBody(g,m){
+  const u=g.userData,h=m.h,r=C.r;
+  u.cyl.scale.y=Math.max(0.01,h-2*r);u.cyl.position.y=h/2;u.top.position.y=h-r;u.bot.position.y=r;
+  u.visor.position.set(0,h-r*0.9,-r+0.02);u.pack.position.set(0,h*0.58,r+0.05);
+  g.position.copy(T(m.p.x,m.p.y,m.p.z));g.rotation.y=-m.yaw*D2R;
+}
+
+// ---------------- Entities ----------------
+const player=newMotor(0,0,0);player.body=makeBody('#2f8f83','#ff6a3d');
+const log=document.getElementById('log');const logs=[];
+player.ev=msg=>{logs.push({msg,t:performance.now()});if(logs.length>4)logs.shift()};
+
+const R=rng(12345);const bots=[];
+const botCols=['#5b7bd5','#c95b8b','#8a6fd1','#d0a33a','#4aa3c9','#7aa84a','#c96a4a','#5fb59a','#b0738f','#6d8fb0'];
+for(let i=0;bots.length<10&&i<200;i++){
+  const a=R()*Math.PI*2,d=4+Math.sqrt(R())*20,x=Math.cos(a)*d,z=Math.sin(a)*d;
+  const m=newMotor(x,z,R()*360);respawn(m,x,z,m.yaw);
+  if(!headroom(m,m.p.y,C.H[0])||m.p.y>0.01)continue;
+  m.ai={home:m.p.clone(),dest:null,idle:0,stuck:0,last:m.p.clone(),jumpNext:false,r:rng(1000+i)};
+  pickDest(m);m.f={mx:0,my:0,yaw:m.yaw,pitch:0,b:0};m.body=makeBody(botCols[bots.length],'#2b2b2b');m.flash=0;bots.push(m);
+}
+function pickDest(m){const s=m.ai,a=s.r()*Math.PI*2,d=Math.sqrt(s.r())*20;s.dest={x:s.home.x+Math.cos(a)*d,z:s.home.z+Math.sin(a)*d}}
+function botPoll(m,f,dt){
+  const s=m.ai;f.b=0;f.mx=0;f.my=0;
+  if(s.jumpNext){f.b|=J;s.jumpNext=false}
+  if(s.idle>0){s.idle-=dt;return}
+  const dx=s.dest.x-m.p.x,dz=s.dest.z-m.p.z;
+  if(Math.hypot(dx,dz)<=1.5){s.idle=0.5+2*s.r();const roll=s.r();if(roll<0.15)f.b|=CR;else if(roll<0.2)f.b|=PR;pickDest(m);return}
+  f.yaw=normA(Math.atan2(dx,dz)/D2R);f.my=1;
+  const mv=Math.hypot(m.p.x-s.last.x,m.p.z-s.last.z);
+  if(mv>0.5){s.last.copy(m.p);s.stuck=0}else if((s.stuck+=dt)>1.5){s.stuck=0;s.jumpNext=true;pickDest(m)}
+}
+
+// ---------------- Input ----------------
+const keys=new Set(),taps=new Set();let rmb=false,lmb=false,locked=false,dragging=false,lookDX=0,lookDY=0,aimToggled=false;
+const sens=()=>+document.getElementById('sSens').value;
+const hint=document.getElementById('hint');
+function focusGame(){hint.hidden=true;game.focus({preventScroll:true})}
+hint.addEventListener('click',()=>{focusGame();try{const p=renderer.domElement.requestPointerLock();if(p&&p.catch)p.catch(()=>{})}catch(e){}});
+renderer.domElement.addEventListener('mousedown',e=>{
+  focusGame();
+  if(e.button===2)rmb=true;
+  if(e.button===0){if(locked)lmb=true;else{try{const p=renderer.domElement.requestPointerLock();if(p&&p.catch)p.catch(()=>{})}catch(err){}dragging=true}}
+});
+window.addEventListener('mouseup',e=>{if(e.button===2)rmb=false;if(e.button===0){lmb=false;dragging=false}});
+renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;if(!locked)lmb=false});
+window.addEventListener('mousemove',e=>{if(locked||dragging){lookDX+=e.movementX||0;lookDY+=e.movementY||0}});
+const GAMEKEYS=['KeyW','KeyA','KeyS','KeyD','Space','KeyC','KeyZ','ShiftLeft','ShiftRight'];
+window.addEventListener('keydown',e=>{if(document.activeElement!==game&&!locked)return;if(GAMEKEYS.includes(e.code))e.preventDefault();keys.add(e.code);taps.add(e.code)});
+window.addEventListener('keyup',e=>keys.delete(e.code));
+window.addEventListener('blur',()=>{keys.clear();rmb=lmb=dragging=false});
+
+// touch controls (port of VirtualJoystick / TouchLookArea / TouchButton)
+const touch=document.getElementById('touch'),base=document.getElementById('base'),knob=document.getElementById('knob'),joyZone=document.getElementById('joyZone'),lookZone=document.getElementById('lookZone');
+const tTouch=document.getElementById('tTouch'),sMode=document.getElementById('sMode');
+function setTouch(on){touch.hidden=!on;tTouch.setAttribute('aria-pressed',on);if(on)hint.hidden=true;resetJoy()}
+tTouch.addEventListener('click',()=>setTouch(touch.hidden));
+const RANGE=50,DEAD=0.12;let joy={id:null,x:0,y:0,bx:0,by:0};
+function defBase(){const r=game.getBoundingClientRect();return{x:Math.max(90,r.width*0.16),y:r.height-Math.max(90,r.height*0.28)}}
+function placeBase(x,y){joy.bx=x;joy.by=y;base.style.left=x+'px';base.style.top=y+'px'}
+function resetJoy(){joy.id=null;joy.x=joy.y=0;const d=defBase();placeBase(d.x,d.y);knob.style.transform='';base.classList.remove('on')}
+function local(e){const r=game.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+joyZone.addEventListener('pointerdown',e=>{if(joy.id!==null)return;joy.id=e.pointerId;joyZone.setPointerCapture(e.pointerId);const p=local(e);if(sMode.value!=='Fixed')placeBase(p.x,p.y);base.classList.add('on');joyDrag(e)});
+function joyDrag(e){
+  if(e.pointerId!==joy.id)return;const p=local(e);
+  let rx=(p.x-joy.bx)/RANGE,ry=-(p.y-joy.by)/RANGE;const m=Math.hypot(rx,ry);
+  if(m>1){if(sMode.value==='Dynamic')placeBase(joy.bx+(rx/m)*(m-1)*RANGE,joy.by-(ry/m)*(m-1)*RANGE);rx/=m;ry/=m}
+  knob.style.transform=`translate(${rx*RANGE}px,${-ry*RANGE}px)`;
+  const mm=Math.hypot(rx,ry);if(mm<=DEAD){joy.x=joy.y=0}else{const s=(Math.min(mm,1)-DEAD)/(1-DEAD)/mm;joy.x=rx*s;joy.y=ry*s}
+}
+joyZone.addEventListener('pointermove',joyDrag);
+const joyUp=e=>{if(e.pointerId===joy.id)resetJoy()};joyZone.addEventListener('pointerup',joyUp);joyZone.addEventListener('pointercancel',joyUp);
+
+let lookTouch=null,lookLast=null;
+lookZone.addEventListener('pointerdown',e=>{if(lookTouch!==null)return;lookTouch=e.pointerId;lookLast=local(e);lookZone.setPointerCapture(e.pointerId)});
+lookZone.addEventListener('pointermove',e=>{if(e.pointerId!==lookTouch)return;const p=local(e);lookDX+=(p.x-lookLast.x)*touchScale();lookDY+=(p.y-lookLast.y)*touchScale();lookLast=p});
+const lookUp=e=>{if(e.pointerId===lookTouch)lookTouch=null};lookZone.addEventListener('pointerup',lookUp);lookZone.addEventListener('pointercancel',lookUp);
+// touch deltas are converted to "mouse pixels" so one sensitivity path serves both
+function touchScale(){return (LOOK.touchDegPerH/Math.max(1,game.clientHeight))/LOOK.mouseDegPerPx}
+
+function tButton(id,forwardLook){
+  const el=document.getElementById(id),s={held:false,latch:false,id:null,last:null};
+  el.addEventListener('pointerdown',e=>{e.preventDefault();if(s.id!==null)return;s.id=e.pointerId;s.held=s.latch=true;s.last=local(e);el.setPointerCapture(e.pointerId);el.classList.add('down')});
+  el.addEventListener('pointermove',e=>{if(!forwardLook||e.pointerId!==s.id)return;const p=local(e);lookDX+=(p.x-s.last.x)*touchScale();lookDY+=(p.y-s.last.y)*touchScale();s.last=p});
+  const up=e=>{if(e.pointerId!==s.id)return;s.id=null;s.held=false;el.classList.remove('down')};
+  el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+  s.consumeHeld=()=>{const r=s.held||s.latch;s.latch=false;return r};
+  s.consumePressed=()=>{const r=s.latch;s.latch=false;return r};
+  s.el=el;return s;
+}
+const bFire=tButton('bFire',true),bAim=tButton('bAim'),bJump=tButton('bJump'),bCrouch=tButton('bCrouch'),bProne=tButton('bProne');
+
+const pf={mx:0,my:0,yaw:0,pitch:0,b:0};
+function pollPlayer(){
+  if(!touch.hidden&&bAim.consumePressed())aimToggled=!aimToggled;
+  if(touch.hidden)aimToggled=false;
+  bAim.el.classList.toggle('lit',aimToggled);
+  const k=c=>keys.has(c)?1:0,kt=c=>keys.has(c)||taps.has(c);
+  pf.mx=clamp(k('KeyD')-k('KeyA')+joy.x,-1,1);pf.my=clamp(k('KeyW')-k('KeyS')+joy.y,-1,1);
+  let b=0;
+  const aiming=rmb||aimToggled;
+  if(aiming)b|=AIM;
+  if(lmb||bFire.consumeHeld())b|=FIRE;
+  if(kt('Space')|bJump.consumeHeld())b|=J;
+  if(kt('KeyC')|bCrouch.consumeHeld())b|=CR;
+  if(kt('KeyZ')|bProne.consumeHeld())b|=PR;
+  if(keys.has('ShiftLeft')||keys.has('ShiftRight'))b|=SP;
+  pf.b=b;taps.clear();
+  const sc=LOOK.mouseDegPerPx*sens()*(aiming?LOOK.aimMul:1);
+  pf.yaw=normA(pf.yaw+lookDX*sc);pf.pitch=clamp(pf.pitch-lookDY*sc,LOOK.minP,LOOK.maxP);
+  lookDX=lookDY=0;
+}
+
+// ---------------- Camera (port of ThirdPersonCamera.LateUpdate) ----------------
+function rayBox(o,d,b,e,maxT){
+  let t0=0,t1=maxT;
+  for(const[a,lo,hi] of [['x',b.x0-e,b.x1+e],['y',b.y0-e,b.y1+e],['z',b.z0-e,b.z1+e]]){
+    const oa=o[a],da=d[a];
+    if(Math.abs(da)<1e-8){if(oa<lo||oa>hi)return null}
+    else{let ta=(lo-oa)/da,tb=(hi-oa)/da;if(ta>tb)[ta,tb]=[tb,ta];t0=Math.max(t0,ta);t1=Math.min(t1,tb);if(t0>t1)return null}
+  }
+  return t0;
+}
+function cast(o,d,maxT,e){let best=null;for(const b of boxes){const t=rayBox(o,d,b,e,maxT);if(t!==null&&(best===null||t<best))best=t}return best}
+const pivot=new THREE.Vector3();let hasPivot=false,aimBlend=0,curDist=CAM.dist;
+const camPos=new THREE.Vector3(),fwd=new THREE.Vector3();
+function updateCamera(dt){
+  const m=player,want=new THREE.Vector3(m.p.x,m.p.y+Math.max(0.3,m.h-CAM.below),m.p.z);
+  if(!hasPivot){pivot.copy(want);hasPivot=true;curDist=CAM.dist}else pivot.lerp(want,1-Math.exp(-dt/CAM.blend*3));
+  aimBlend=mt(aimBlend,m.aiming?1:0,dt/CAM.blend);
+  const dist=CAM.dist+(CAM.aDist-CAM.dist)*aimBlend,sh=CAM.sh+(CAM.aSh-CAM.sh)*aimBlend;
+  cam.fov=CAM.fov+(CAM.aFov-CAM.fov)*aimBlend;cam.updateProjectionMatrix();
+  const y=pf.yaw*D2R,p=pf.pitch*D2R;
+  fwd.set(Math.sin(y)*Math.cos(p),Math.sin(p),Math.cos(y)*Math.cos(p));
+  const right=new THREE.Vector3(Math.cos(y),0,-Math.sin(y));
+  const hs=cast(pivot,right,sh,CAM.rad);
+  const shoulder=pivot.clone().addScaledVector(right,hs===null?sh:hs);
+  const back=fwd.clone().negate();
+  const hit=cast(shoulder,back,dist,CAM.rad);
+  const allowed=hit===null?dist:Math.max(CAM.min,hit);
+  curDist=allowed<curDist?allowed:mt(curDist,allowed,CAM.recover*dt);
+  camPos.copy(shoulder).addScaledVector(back,curDist);
+  cam.position.copy(T(camPos.x,camPos.y,camPos.z));
+  const look=camPos.clone().add(fwd);cam.lookAt(T(look.x,look.y,look.z));
+}
+
+// ---------------- Fire: tracer along the aim ray ----------------
+const tracers=[];let fireCd=0;
+const flashMat=new THREE.MeshBasicMaterial({color:'#ffd27a'});
+function fire(){
+  let best=cast(camPos,fwd,200,0),hitBot=null;
+  for(const b of bots){const t=rayBox(camPos,fwd,{x0:b.p.x-C.r,x1:b.p.x+C.r,z0:b.p.z-C.r,z1:b.p.z+C.r,y0:b.p.y,y1:b.p.y+b.h},0,200);if(t!==null&&(best===null||t<best)){best=t;hitBot=b}}
+  const end=camPos.clone().addScaledVector(fwd,best===null?200:best);
+  const y=player.yaw*D2R;
+  const muzzle=new THREE.Vector3(player.p.x+Math.cos(y)*0.25+Math.sin(y)*0.45,player.p.y+player.h*0.72,player.p.z-Math.sin(y)*0.25+Math.cos(y)*0.45);
+  const geo=new THREE.BufferGeometry().setFromPoints([T(muzzle.x,muzzle.y,muzzle.z),T(end.x,end.y,end.z)]);
+  const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:'#ffe3a0',transparent:true,opacity:1}));
+  const fl=new THREE.Mesh(new THREE.SphereGeometry(0.09,8,6),flashMat);fl.position.copy(T(muzzle.x,muzzle.y,muzzle.z));
+  scene.add(line,fl);tracers.push({line,fl,t:0.09});
+  if(hitBot){hitBot.flash=0.15;player.ev('Hit '+botName(hitBot))}
+}
+const botName=b=>'Bot_'+String(bots.indexOf(b)).padStart(2,'0');
+
+// ---------------- HUD ----------------
+const hSpeed=document.getElementById('hSpeed'),cStance=document.getElementById('cStance'),cGround=document.getElementById('cGround'),cSprint=document.getElementById('cSprint'),cAim=document.getElementById('cAim'),cross=document.getElementById('cross');
+function hud(){
+  hSpeed.textContent=Math.hypot(player.vel.x,player.vel.z).toFixed(1)+' m/s';
+  cStance.textContent=STANCE[player.stance];cStance.classList.toggle('on',player.stance!==0);
+  cGround.textContent=player.grounded?'Grounded':'Airborne';cGround.classList.toggle('on',!player.grounded);
+  cSprint.classList.toggle('on',player.sprinting);cAim.classList.toggle('on',player.aiming);cross.classList.toggle('aim',player.aiming);
+  const now=performance.now();
+  log.innerHTML='';for(const l of logs){const d=document.createElement('div');d.textContent=l.msg;d.style.opacity=clamp(1-(now-l.t-2500)/1500,0,1);log.appendChild(d)}
+}
+
+// ---------------- Loop ----------------
+function resize(){const w=game.clientWidth,h=game.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(joy.id===null)resetJoy()}
+new ResizeObserver(resize).observe(game);
+document.getElementById('bReset').addEventListener('click',()=>{respawn(player,0,0,0);pf.yaw=0;pf.pitch=0;hasPivot=false;player.ev('Respawned')});
+if(matchMedia('(pointer:coarse)').matches)setTouch(true);
+document.getElementById('bFull').addEventListener('click',()=>{try{const q=document.fullscreenElement?document.exitFullscreen():game.requestFullscreen();if(q&&q.catch)q.catch(()=>{})}catch(e){}});
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(dt>0){
+    pollPlayer();simulate(player,pf,dt);
+    for(const b of bots){botPoll(b,b.f,dt);simulate(b,b.f,dt)}
+    if(player.p.y<-20){respawn(player,0,0,0);hasPivot=false}
+    updateCamera(dt);
+    fireCd-=dt;if((pf.b&FIRE)&&fireCd<=0){fire();fireCd=0.1}
+    for(let i=tracers.length-1;i>=0;i--){const t=tracers[i];t.t-=dt;t.line.material.opacity=Math.max(0,t.t/0.09);if(t.t<=0){scene.remove(t.line,t.fl);t.line.geometry.dispose();t.line.material.dispose();t.fl.geometry.dispose();tracers.splice(i,1)}}
+    poseBody(player.body,player);
+    for(const b of bots){poseBody(b.body,b);b.flash=Math.max(0,b.flash-dt);b.body.userData.mat.emissive.setRGB(b.flash>0?0.8:0,0,0)}
+    const sp=T(player.p.x,0,player.p.z);sun.position.set(sp.x-20,30,sp.z+10);sun.target.position.copy(sp);
+    hud();
+  }
+  renderer.render(scene,cam);
+  requestAnimationFrame(frame);
+}
+resize();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
